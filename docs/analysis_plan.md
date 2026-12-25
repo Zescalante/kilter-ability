@@ -31,8 +31,11 @@ At a given ability and grade, how do these change my chance of sending?
 
 - Combine a failed attempt and a send of the same problem, angle and day into one row.
 - Tries are stored as text ("Flash", "3 tries") until mid-August 2022, and as a number in `count` after that. In the text era `count` is always 1, so it must be ignored. Text that isn't a number of tries becomes missing.
-- Match Aurora rows to the BoardLib file by climb name, angle and date to get the community grade. An earlier pass matched 2,120 of 2,239 sends. Milestone 1 decides what to do with the rest.
-- Flag likely friends' sends and leave them out of the fit.
+- When a climb has failed tries before a send on the same day, tries are added up to the first send. Later logs of it that day are ignored.
+- Match Aurora rows to the BoardLib file by climb name and angle, nearest in time, to get the community grade. Names are compared on letters and digits only, because the Aurora export turned emoji into "?". Climbs that look renamed are matched by angle and time.
+- The new app shows 1A/V0 on climbs nobody has graded. That is treated as a missing grade, not as V0. None of these climbs were sent.
+- Rows with no community grade are kept and marked. In the model period that is 277 of 4,808 rows, and 244 of them are days I didn't send. Dropping them would make me look stronger than I am, so milestone 4 has to choose how the model handles them.
+- Flag likely friends' sends from their comments and leave them out of the fit. The rule finds three, all before the model period.
 - **Which grade to use:** the model uses the community grade as difficulty. Descriptive charts use my grade where I gave one, otherwise the community grade.
 
 **Gaps**
@@ -59,7 +62,7 @@ p = logit⁻¹( θ[week] − difficulty + βx )
 difficulty = a + b · community grade + problem effect
 ```
 
-- **θ[week]** is ability, as a weekly random walk. About 128 of the 187 weeks in the Aurora part of this period have any logs, so the walk carries ability across empty weeks with wider uncertainty. The level of θ and the constant `a` can't both be free, so one is fixed.
+- **θ[week]** is ability, as a weekly random walk. 161 of the 227 weeks in this period have any logs, so the walk carries ability across empty weeks with wider uncertainty. The level of θ and the constant `a` can't both be free, so one is fixed.
 - **b** is how much harder each grade step is for me. It is estimated, not assumed.
 - **Problem effect** is partially pooled. It is only informative for problems logged more than once.
 - **βx** starts with wall angle and whether the climb is a repeat.
@@ -75,7 +78,7 @@ Adds these to βx in the main model, so each is estimated with ability and diffi
 | Rest days | Days since the last logged session, in bins or a curve, with long gaps grouped | Only Kilter days are logged, so other climbing or training looks like rest |
 | Session position | Order of the climb within the day | I warm up on easy climbs and may stop when tired, so order is tied to grade and fatigue |
 
-Rest is well spread in the Aurora data: gaps of one, two and three days are all common, and longer gaps occur too.
+Rest is well spread: gaps of one, two and three days are all common, and longer gaps occur too.
 
 Report each effect as a change in send probability for a typical climb, with its uncertainty. These are associations. I choose when to rest and what to try, so they don't show what would happen if I changed my habits.
 
@@ -96,7 +99,8 @@ Model which grades I choose to try, so selection is handled directly. Then chang
 - Tries were recorded in three different ways over the years. The new app also leaves out failed tries on a climb I sent later the same day, so 2026 can look flashier than it was.
 - The community grade is probably today's consensus, not the grade when I climbed the problem.
 - Some entries are probably friends' sends.
-- Climbs are identified by name only.
+- Climbs are identified by name and angle only, so different problems with the same name are treated as one.
+- The new app's clock may not be local time. Its sessions sit around 5 to 8 pm, where Aurora's sat around 9 am to 1 pm. Dates and order within a day look unaffected, but don't compare time of day across the two apps until this is settled.
 
 ## Milestones
 
@@ -118,6 +122,7 @@ data/raw/           exports, never edited, never committed
 data/processed/     tidy tables, rebuilt from raw, never committed
 data/sample/        small synthetic dataset for tests and demos
 src/kilter/
+  build.py          raw exports to the tidy table
   io.py             load the two exports
   clean.py          combine sources, unify tries, flag friends' sends
   grades.py         Font, V and numeric grades
