@@ -1,0 +1,31 @@
+# Private logbook data. Only the synthetic sample is ever committed.
+/data/*
+!/data/raw/
+!/data/processed/
+!/data/sample/
+/data/raw/*
+/data/processed/*
+!/data/raw/.gitkeep
+!/data/processed/.gitkeep
+
+# Exports left outside data/raw/
+*.csv
+*.json
+*.db
+*.sqlite*
+*.parquet
+*.nc
+!/data/sample/*
+
+# Credentials
+.env*
+
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+.DS_Store
