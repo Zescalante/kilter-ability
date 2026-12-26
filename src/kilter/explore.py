@@ -29,6 +29,7 @@ def contested_climbs(days: pd.DataFrame) -> pd.DataFrame:
     The very first session in the log has no rest gap, so it is left out.
     """
     rows = days[days["in_model"] & days["community_num"].between(*CONTESTED).fillna(False)]
+    first_logged = days.groupby(["key", "angle"])["date"].transform("min")
     date = rows["date"]
     half = date.dt.year.astype(str) + " H" + ((date.dt.month > 6) + 1).astype(str)
     # The app changed partway through a half-year, so split it there to keep the two apart.
@@ -42,6 +43,8 @@ def contested_climbs(days: pd.DataFrame) -> pd.DataFrame:
             "grade": rows["community_num"].astype(int),
             "period": pd.Categorical(half, order),
             "sent_before": rows["sent_before"],
+            "tried_before": rows["days_tried_before"].clip(upper=3),
+            "old_app_climb": first_logged.loc[rows.index] < CUTOVER,
             "angle": angle.astype(str).where(angle > 30, "20-30"),
             "rest": _bin(rows["days_since_session"], REST_BINS),
             "position": _bin(rows["session_position"], POSITION_BINS),
@@ -102,6 +105,30 @@ def adjusted_rates(
             "high": high,
         }
     )
+
+
+def app_switch_check(climbs: pd.DataFrame, since: str = "2025-07-01", **kwargs) -> pd.DataFrame:
+    """Adjusted send rates just before and after the app changed, for three sets of climbs.
+
+    Climbs first logged in the old app are the useful set. My old-app grades for them agree
+    with today's community grade, so regrading can't explain a drop on those.
+    """
+    recent = climbs[climbs["date"] >= since]
+    recent = recent.assign(app=np.where(recent["date"] < CUTOVER, "old app", "new app"))
+    first_try = recent["tried_before"] == 0
+    base = ["grade", "angle", "rest", "position"]
+    history = ["tried_before", "sent_before"]
+    sets = {
+        "all climbs": (recent, base + history),
+        "first time on the climb": (recent[first_try], base),
+        "back on an old-app climb": (recent[recent["old_app_climb"] & ~first_try], base + history),
+    }
+    out = []
+    for name, (rows, factors) in sets.items():
+        rates = adjusted_rates(rows.reset_index(drop=True), [*factors, "app"], **kwargs)
+        out.append(rates[rates["factor"] == "app"].assign(climbs_used=name))
+    table = pd.concat(out, ignore_index=True).drop(columns="factor")
+    return table.rename(columns={"level": "app"}).set_index(["climbs_used", "app"])
 
 
 def grade_differences(days: pd.DataFrame, n_boot: int = 1000, seed: int = 0) -> pd.DataFrame:

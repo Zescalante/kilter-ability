@@ -6,7 +6,13 @@ import pandas as pd
 import pytest
 
 from kilter.clean import climb_key, to_climb_days
-from kilter.explore import FACTORS, adjusted_rates, contested_climbs, grade_differences
+from kilter.explore import (
+    FACTORS,
+    adjusted_rates,
+    app_switch_check,
+    contested_climbs,
+    grade_differences,
+)
 from kilter.features import add_features
 from kilter.plots import plot_grade_differences, plot_send_factors, plot_send_rate_over_time
 
@@ -128,3 +134,37 @@ def test_period_splits_where_the_app_changed():
     )
     climbs = contested_climbs(add_features(to_climb_days(log)))
     assert climbs["period"].tolist() == ["2025 H2", "2026 Jan-Mar", "2026 Apr-Jun"]
+
+
+def switch_log(old_rate, new_rate):
+    """Sessions either side of the app change, revisiting the same 300 climbs."""
+    rng = np.random.default_rng(7)
+    rows = []
+    for start, rate in (
+        ("2025-07-01", old_rate),
+        ("2025-10-01", old_rate),
+        ("2026-05-01", new_rate),
+    ):
+        for i in range(300):
+            when = pd.Timestamp(start) + pd.Timedelta(
+                days=2 * (i // 10), hours=18, minutes=5 * (i % 10)
+            )
+            rows.append({"logged_at": when, "key": f"climb {i}", "sent": rng.random() < rate})
+    log = pd.DataFrame(rows).assign(
+        angle=40, tries=1, own_grade=None, community_grade="7a", source="x", maybe_friend=False
+    )
+    log["climb"] = log["key"]
+    return contested_climbs(add_features(to_climb_days(log)))
+
+
+def test_app_switch_check_finds_a_drop_on_old_climbs():
+    table = app_switch_check(switch_log(0.7, 0.4), n_boot=50).loc["back on an old-app climb"]
+    assert table.loc["old app", "raw"] - table.loc["new app", "raw"] == pytest.approx(0.3, abs=0.1)
+    assert table.loc["old app", "adjusted"] > table.loc["new app", "adjusted"]
+
+
+def test_old_app_climbs_are_recognised_after_the_switch():
+    climbs = switch_log(0.5, 0.5)
+    after = climbs[climbs["date"] >= "2026-04-01"]
+    assert after["old_app_climb"].all()
+    assert (after["tried_before"] == 2).all()
