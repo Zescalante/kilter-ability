@@ -2,10 +2,14 @@
 
 import matplotlib.pyplot as plt
 import pandas as pd
+from matplotlib.dates import DateFormatter, MonthLocator
 from matplotlib.figure import Figure
 from matplotlib.ticker import PercentFormatter
 
+from kilter.grades import FONT, FONT_TO_V
+
 INK, MUTED, GRID, BLUE = "#191919", "#666666", "#e4e4e4", "#257de0"
+ORANGE = "#f47230"
 STYLE = {
     "font.family": "sans-serif",
     "font.size": 10,
@@ -22,6 +26,7 @@ STYLE = {
     "xtick.color": MUTED,
     "ytick.color": MUTED,
     "xtick.major.size": 0,
+    "xtick.major.pad": 8,
     "ytick.major.size": 0,
     "figure.dpi": 150,
 }
@@ -120,5 +125,69 @@ def plot_send_rate_over_time(rates: pd.DataFrame) -> Figure:
             "and repeats. Bars are 95% intervals.",
         )
         fig.tight_layout(rect=(0, 0, 1, 0.86))
+    plt.close(fig)  # so a notebook shows it once, where it is asked for
+    return fig
+
+
+OUTCOME_STYLE = {"sent": (BLUE, "Send that day"), "flashed": (ORANGE, "Flash")}
+
+
+def plot_elo_ratings(weekly: dict[str, pd.Series], holdout_start: pd.Timestamp) -> Figure:
+    """Weekly ratings, keyed by outcome, with a smoothed line over the noise."""
+    with plt.rc_context(STYLE):
+        fig, ax = plt.subplots(figsize=(10, 4.8))
+        for outcome, ratings in weekly.items():
+            color, label = OUTCOME_STYLE[outcome]
+            ax.scatter(ratings.index, ratings, s=12, color=color, alpha=0.3, linewidth=0)
+            by_week = ratings.asfreq("7D")
+            smooth = by_week.rolling(13, center=True, min_periods=4).mean()
+            ax.plot(smooth.index, smooth, color=color, lw=2, label=label)
+        ax.axvline(pd.Timestamp("2026-03-14"), color=MUTED, lw=1)
+        low = int(min(r.min() for r in weekly.values()))
+        high = int(max(r.max() for r in weekly.values())) + 1
+        ax.set_ylim(low, high)
+        ax.set_yticks(range(low, high + 1))
+        ax.set_yticklabels([f"{FONT[i]} / V{FONT_TO_V[FONT[i]]}" for i in range(low, high + 1)])
+        ax.xaxis.set_major_locator(MonthLocator([1, 7]))
+        ax.xaxis.set_major_formatter(DateFormatter("%b %Y"))
+        ax.text(pd.Timestamp("2026-03-24"), low + 0.12, "New app", color=MUTED)
+        ax.legend(frameon=False, loc="upper center", ncol=2)
+        _headline(
+            fig,
+            "My flash rating rose to late 2025, then slipped in 2026",
+            "Elo rating: the grade I have a 50% chance on. Dots are weeks, lines are 13-week "
+            "averages.",
+        )
+        fig.tight_layout(rect=(0, 0, 1, 0.87))
+    plt.close(fig)  # so a notebook shows it once, where it is asked for
+    return fig
+
+
+def plot_calibration(tables: dict[str, dict[str, pd.DataFrame]]) -> Figure:
+    """One panel per outcome; each holds calibration tables keyed by model name."""
+    colors = [BLUE, ORANGE, "#00b894"]
+    with plt.rc_context(STYLE):
+        fig, axes = plt.subplots(1, len(tables), figsize=(10, 5), sharey=True, squeeze=False)
+        for ax, (outcome, models) in zip(axes[0], tables.items()):
+            ax.plot([0, 1], [0, 1], color=MUTED, lw=1.5, ls=(0, (6, 4)), zorder=1)
+            for color, (name, table) in zip(colors, models.items()):
+                ax.plot(
+                    table["predicted"], table["actual"], color=color, lw=2, marker="o", ms=8,
+                    mec="white", mew=1.5, label=name,
+                )  # fmt: skip
+            ax.set_xlim(0, 1)
+            ax.set_ylim(0, 1)
+            ax.xaxis.set_major_formatter(PercentFormatter(1))
+            ax.yaxis.set_major_formatter(PercentFormatter(1))
+            ax.set_title(OUTCOME_STYLE[outcome][1], loc="left", fontsize=11)
+            ax.set_xlabel("Predicted chance")
+        axes[0][0].set_ylabel("How often it happened")
+        axes[0][0].legend(frameon=False, loc="upper left")
+        _headline(
+            fig,
+            "Without updates, Elo was too pessimistic about the last three months",
+            "Last three months, in fifths by predicted chance. The dashed line is perfect.",
+        )
+        fig.tight_layout(rect=(0, 0, 1, 0.87), w_pad=3)
     plt.close(fig)  # so a notebook shows it once, where it is asked for
     return fig

@@ -68,7 +68,20 @@ Built in order, each finished before the next starts.
 Volume, grades and flash rate over time. Failed attempts by grade, angle and days since last session.
 
 ### 2. Baseline: Elo
-Each problem's rating is fixed from its community grade. My rating updates after every attempt. It is easy to explain, and it sets the bar for the main model.
+Each problem's rating is fixed from its community grade. My rating updates after every climb, by an amount tuned on the data before the holdout. It is easy to explain, and it sets the bar for the main model. Sends and flashes each get their own rating. A flash can only happen on a climb I had never logged before.
+
+Results are in `notebooks/02_elo_baseline.ipynb`. Log loss is lower when predictions are better:
+
+| | Sends, holdout | Sends, earlier windows | Flashes, holdout | Flashes, earlier windows |
+|---|---|---|---|---|
+| Past average for every climb | 0.686 | 0.696 | 0.695 | 0.698 |
+| Grade only, fixed rating | **0.557** | 0.562 | **0.511** | 0.546 |
+| Elo, no updates after the cutoff | 0.687 | 0.578 | 0.536 | 0.527 |
+| Elo, updated after each climb | 0.570 | **0.535** | 0.516 | **0.517** |
+
+- **The bar for a three-month forecast is grade only,** not Elo. Elo's rating was low when the holdout began, so its forecast was too pessimistic.
+- **The bar for predicting the next climb is updated Elo,** which was better than grade only on average over the 11 three-month windows before the holdout.
+- The main model has to be compared with both, each on the same terms.
 
 ### 3. Main model: ability over time
 Fit in PyMC on data from August 18, 2022, when failed attempts begin. Each try succeeds with probability
@@ -105,7 +118,7 @@ Model which grades I choose to try, so selection is handled directly. Then chang
 ## Checks
 
 - **Recovery test:** simulate a climber with a known ability curve and known factor effects, fit the model, and confirm it recovers both. This comes before fitting real data.
-- **Holdout:** leave out the last three months and predict flashes and sends. Compare log loss and calibration with the baseline.
+- **Holdout:** leave out the last three months, from September 16, 2026, and predict flashes and sends. Compare log loss and calibration with the baseline. One holdout is noisy, so also score the three-month windows before it.
 - **Do the factors help?** Compare holdout predictions with and without them. A factor that doesn't improve prediction is reported that way.
 - **Posterior predictive checks:** does the model reproduce my flash rate at each grade, and my pyramid?
 
