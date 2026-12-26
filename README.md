@@ -19,7 +19,7 @@ uv run pytest
 
 The raw logbook is private and is not in this repo. A small synthetic sample will live in `data/sample/` so the code can be run without it.
 
-With the two exports in `data/raw/`, this builds one row per climb, angle and day in `data/processed/climb_days.parquet`:
+With the two exports and the old app's climb database (`boardlib database kilter data/raw/kilter.db`) in `data/raw/`, this builds one row per climb, angle and day in `data/processed/climb_days.parquet`:
 
 ```bash
 uv run python -m kilter.build

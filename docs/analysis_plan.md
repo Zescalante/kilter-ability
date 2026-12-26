@@ -24,6 +24,7 @@ At a given ability and grade, how do these change my chance of sending?
 |---|---|---|
 | Aurora export (JSON) | Sends from Sep 10, 2020 to Mar 13, 2026: 2,239. Failed attempts from Aug 18, 2022: 1,869 | Used for everything before Mar 14, 2026. Has my grade, but no community grade |
 | BoardLib export (CSV) | Sep 2020 to Dec 15, 2026 | Used for everything from Mar 14, 2026, where the first send is Apr 24. Supplies the community grade for all years |
+| Old app's climb database (SQLite) | Climbs set up to January 2026 | Ascent count and unrounded average grade for each climb and angle. It names setters, so it is never committed |
 
 **One row** is one problem, at one angle, on one day. It has two outcomes: whether I sent it, and how many tries it took.
 
@@ -34,7 +35,9 @@ At a given ability and grade, how do these change my chance of sending?
 - When a climb has failed tries before a send on the same day, tries are added up to the first send. Later logs of it that day are ignored.
 - Match Aurora rows to the BoardLib file by climb name and angle, nearest in time, to get the community grade. Names are compared on letters and digits only, because the Aurora export turned emoji into "?". Climbs that look renamed are matched by angle and time.
 - The new app shows 1A/V0 on climbs nobody has graded. That is treated as a missing grade, not as V0. None of these climbs were sent.
-- Rows with no community grade are kept and marked. In the model period that is 277 of 4,808 rows, and 244 of them are days I didn't send. Dropping them would make me look stronger than I am, so milestone 4 has to choose how the model handles them.
+- Ascent counts come from the climb database, matched on name and angle. It covers all but 134 of the 4,808 rows in the model period. When climbs share a name, the one with the most ascents is used.
+- A missing community grade is filled from the database's average, rounded, and marked as filled.
+- Rows that still have no grade are kept and marked. In the model period that is 95 of 4,808 rows, and 93 of them are days I didn't send. Dropping them would make me look stronger than I am, so milestone 4 has to choose how the model handles them.
 - **Aurora's clock is wrong and is corrected** by adding 8 hours. A video from September 29, 2025 matches a logged climb to within a minute at 8 hours. Winter has no such recording, but gyms closing around 11 pm rule out the 10 hours first tried: ten winter sessions would run past 11 pm, one of them to 12:19 am. At 8 hours none do.
 - One session is one calendar day. No session crosses midnight after the correction, and the correction changes no dates, rest days or session positions.
 - Flag likely friends' sends from their comments and leave them out of the fit. The rule finds three, all before the model period.
@@ -50,15 +53,18 @@ At a given ability and grade, how do these change my chance of sending?
 First looks from milestone 2, on V6 to V11 climbs since August 2022. They adjust for grade, period, repeats and the other factors with a simple regression. The main model replaces them. See `notebooks/01_exploration.ipynb`.
 
 - **Grades:** I graded harder than the community in 2020 by about 0.6 of a Font grade. Since 2023 the yearly average has been within about 0.1. The match may partly be anchoring, because the app shows the community grade.
-- **Session position** has the clearest pattern: about 61% for the first three climbs, falling to 37% after the 20th.
-- **Wall angle:** 40° is my best angle at about 55%. 55° and 60° are lower, at 41% and 44%. That gap may be understated, because about 10% of the climbs I tried there have no community grade and are left out, against 3% at 40°.
+- **Session position** has the clearest pattern: about 59% for the first three climbs, falling to 37% after the 20th.
+- **Wall angle:** 40° is my best angle at about 53%. 55° and 60° are lower, at 43% and 44%. That gap may be understated, because about 5% of the climbs I tried there have no community grade and are left out, against 1% at 40°.
+- **Ascents:** the median climb I tried for the first time had about 1,900 ascents in early 2022 and 16 in late 2025. At the same grade I send 37% of climbs with one to three ascents, 43% to 49% of those with 4 to 1,000, and 64% above that. Popular climbs may be popular because they are easy for their grade. My own sends are in the counts, so the drop for the least-climbed ones may be understated.
 - **Rest days** show no clear pattern.
 - **The app switch overlaps the 2026 question.** The adjusted send rate drops right when the new app starts, in April 2026, and partly recovers by the end of the year. I logged climbs the same way in both apps, but the new app's community grades felt lower to me. The data doesn't support a lower grade across the board:
-  - Every community grade here comes from the new app, so a uniform shift would affect all years alike and couldn't cause a drop at the switch.
+  - The old app's average, rounded, equals the new app's grade on 98% of the climbs I logged in either app. The rest split about evenly between higher and lower.
+  - Nearly every community grade here comes from the new app, so a uniform shift would affect all years alike and couldn't cause a drop at the switch.
   - The grades I gave in the old app in 2025 match today's community grades on 90% of sends, with no average difference.
   - On climbs new to me since the switch, I graded a little lower than the community (0.11 of a grade), not higher.
-  - The drop also appears when I went back to climbs from the old app, at 44% before and 27% after.
-- Climbs first logged in the new app could still be graded low, because nothing from before the switch exists to compare them with. My own grades may also lean on the grade shown. Difficulty stays the community grade, and milestone 4 should check whether the result changes when these climbs get their own offset.
+  - The drop also appears when I went back to climbs from the old app, at 43% before and 27% after.
+  - Adjusting for ascents doesn't remove it either: 59% from July 2025 to the switch and 51% since.
+- Climbs set after January 2026 can't be compared, but few of my rows are on them. My own grades may also lean on the grade shown. Difficulty stays the community grade.
 
 ## Models
 
@@ -74,10 +80,10 @@ Results are in `notebooks/02_elo_baseline.ipynb`. Log loss is lower when predict
 
 | | Sends, holdout | Sends, earlier windows | Flashes, holdout | Flashes, earlier windows |
 |---|---|---|---|---|
-| Past average for every climb | 0.686 | 0.696 | 0.695 | 0.698 |
-| Grade only, fixed rating | **0.557** | 0.562 | **0.511** | 0.546 |
-| Elo, no updates after the cutoff | 0.687 | 0.578 | 0.536 | 0.527 |
-| Elo, updated after each climb | 0.570 | **0.535** | 0.516 | **0.517** |
+| Past average for every climb | 0.690 | 0.698 | 0.697 | 0.695 |
+| Grade only, fixed rating | **0.560** | 0.565 | **0.514** | 0.542 |
+| Elo, no updates after the cutoff | 0.679 | 0.577 | 0.536 | 0.526 |
+| Elo, updated after each climb | 0.568 | **0.547** | 0.516 | **0.517** |
 
 - **The bar for a three-month forecast is grade only,** not Elo. Elo's rating was low when the holdout began, so its forecast was too pessimistic.
 - **The bar for predicting the next climb is updated Elo,** which was better than grade only on average over the 11 three-month windows before the holdout.
@@ -94,7 +100,7 @@ difficulty = a + b · community grade + problem effect
 
 - **θ[week]** is ability, as a weekly random walk. 161 of the 227 weeks in this period have any logs, so the walk carries ability across empty weeks with wider uncertainty. The level of θ and the constant `a` can't both be free, so one is fixed.
 - **b** is how much harder each grade step is for me. It is estimated, not assumed.
-- **Problem effect** is partially pooled. It is only informative for problems logged more than once.
+- **Problem effect** is partially pooled. It is only informative for problems logged more than once. Its spread is wider for climbs with few ascents, because their grade rests on few opinions, and climbs with few ascents get their own average offset, estimated in either direction. Climbs with no ascent count are a separate group.
 - **βx** starts with wall angle and whether the climb is a repeat.
 - **Tries** follow a geometric distribution. A day without a send is censored: it took more tries than were logged.
 - **Late 2024** is marked as off-Kilter, so the model doesn't read it as a layoff.
@@ -117,7 +123,7 @@ Model which grades I choose to try, so selection is handled directly. Then chang
 
 ## Checks
 
-- **Recovery test:** simulate a climber with a known ability curve and known factor effects, fit the model, and confirm it recovers both. This comes before fitting real data.
+- **Recovery test:** simulate a climber with a known ability curve and known factor effects, fit the model, and confirm it recovers both. The simulated climber moves to climbs with fewer ascents over time, as I did, and the model must not mistake that for a change in ability. This comes before fitting real data.
 - **Holdout:** leave out the last three months, from September 16, 2026, and predict flashes and sends. Compare log loss and calibration with the baseline. One holdout is noisy, so also score the three-month windows before it.
 - **Do the factors help?** Compare holdout predictions with and without them. A factor that doesn't improve prediction is reported that way.
 - **Posterior predictive checks:** does the model reproduce my flash rate at each grade, and my pyramid?
@@ -153,8 +159,8 @@ data/raw/           exports, never edited, never committed
 data/processed/     tidy tables, rebuilt from raw, never committed
 data/sample/        small synthetic dataset for tests and demos
 src/kilter/
-  build.py          raw exports to the tidy table
-  io.py             load the two exports
+  build.py          raw files to the tidy table
+  io.py             load the exports and the climb database
   clean.py          combine sources, unify tries, flag friends' sends
   grades.py         Font, V and numeric grades
   explore.py        first-look comparisons for the exploration

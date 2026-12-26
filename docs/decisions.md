@@ -19,3 +19,6 @@ One line per decision, newest last. "Proposed" means Claude chose a default that
 | 2026-12-26 | The exploration compares V6 to V11 climbs only | Nearly every easier climb is sent, so they hide what the factors do | Proposed |
 | 2026-12-26 | The holdout starts on September 16, 2026 | It is the last three months of the log | Decided |
 | 2026-12-26 | The main model must beat a fixed rating on grade as well as Elo | The fixed rating gave the better three-month forecast | Proposed |
+| 2026-12-26 | Take ascent counts from the old app's climb database, matched by name and angle | Zach moved to climbs with fewer ascents, whose grades are less settled. Neither export has the counts | Decided |
+| 2026-12-26 | When climbs share a name, use the one with the most ascents | It is the likeliest one to have been climbed. It affects about 7% of matched climbs | Proposed |
+| 2026-12-26 | Fill a missing community grade from the old app's average | The two apps agree on 98% of climbs, and most of the rows with no grade are failures | Proposed |

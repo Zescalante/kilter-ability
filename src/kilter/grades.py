@@ -17,6 +17,9 @@ FONT_TO_V = dict(zip(FONT, V))
 # The new app shows this on climbs nobody has graded. It is not a real grade.
 UNGRADED = "1a"
 
+# The old app's database numbers Font grades from 10 for 4a.
+AURORA_DIFFICULTY_OF_4A = 10
+
 
 def parse_font(grades: pd.Series) -> pd.Series:
     """Read "7A+/V7" or "7a+" as "7a+". Ungraded climbs become missing."""
@@ -30,6 +33,12 @@ def parse_font(grades: pd.Series) -> pd.Series:
 
 def font_to_num(font: pd.Series) -> pd.Series:
     return font.map(FONT_TO_NUM).astype("Int64")
+
+
+def num_to_font(num: pd.Series) -> pd.Series:
+    """Nearest Font grade to a numeric grade that may fall between two."""
+    index = num.round().clip(0, len(FONT) - 1).astype("Int64")
+    return index.map(dict(enumerate(FONT)), na_action="ignore").astype("string")
 
 
 def font_to_v(font: pd.Series) -> pd.Series:

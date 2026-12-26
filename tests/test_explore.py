@@ -9,12 +9,19 @@ from kilter.clean import climb_key, to_climb_days
 from kilter.explore import (
     FACTORS,
     adjusted_rates,
+    app_grade_check,
     app_switch_check,
+    ascents_by_period,
     contested_climbs,
     grade_differences,
 )
 from kilter.features import add_features
-from kilter.plots import plot_grade_differences, plot_send_factors, plot_send_rate_over_time
+from kilter.plots import (
+    plot_ascents,
+    plot_grade_differences,
+    plot_send_factors,
+    plot_send_rate_over_time,
+)
 
 matplotlib.use("Agg")
 
@@ -42,6 +49,9 @@ def days():
                     "community_grade": grade,
                     "source": "boardlib",
                     "maybe_friend": False,
+                    "ascents": int(rng.choice([2, 50, 5000])),
+                    "average_num": 12.0,
+                    "grade_filled": False,
                 }
             )
     log = pd.DataFrame(rows).astype({"tries": "Int64", "own_grade": "string"})
@@ -64,7 +74,7 @@ def test_recovers_the_drop_through_a_session(rates):
 
 
 def test_finds_nothing_where_there_is_no_effect(rates):
-    for factor in ("angle", "rest"):
+    for factor in ("angle", "rest", "ascents"):
         levels = pick(rates, factor).query("climbs > 100")
         assert levels["adjusted"].max() - levels["adjusted"].min() < 0.1
 
@@ -130,6 +140,7 @@ def test_period_splits_where_the_app_changed():
             "community_grade": "7a",
             "source": "aurora",
             "maybe_friend": False,
+            "ascents": pd.array([None] * 4, dtype="Int64"),
         }
     )
     climbs = contested_climbs(add_features(to_climb_days(log)))
@@ -151,7 +162,13 @@ def switch_log(old_rate, new_rate):
             )
             rows.append({"logged_at": when, "key": f"climb {i}", "sent": rng.random() < rate})
     log = pd.DataFrame(rows).assign(
-        angle=40, tries=1, own_grade=None, community_grade="7a", source="x", maybe_friend=False
+        angle=40,
+        tries=1,
+        own_grade=None,
+        community_grade="7a",
+        source="x",
+        maybe_friend=False,
+        ascents=5,
     )
     log["climb"] = log["key"]
     return contested_climbs(add_features(to_climb_days(log)))
@@ -168,3 +185,18 @@ def test_old_app_climbs_are_recognised_after_the_switch():
     after = climbs[climbs["date"] >= "2026-04-01"]
     assert after["old_app_climb"].all()
     assert (after["tried_before"] == 2).all()
+
+
+def test_app_grade_check_compares_whole_grades(days):
+    same = days.assign(average_num=days["community_num"].astype(float) + 0.4)
+    assert app_grade_check(same)["same"].eq(1).all()
+    lower = days.assign(average_num=days["community_num"].astype(float) + 1)
+    assert app_grade_check(lower)["mean_change"].eq(-1).all()
+    assert len(app_grade_check(lower.assign(grade_filled=True))) == 0
+
+
+def test_ascents_by_period(days, rates):
+    table = ascents_by_period(days)
+    assert table["climbs"].sum() == len(days)
+    assert (table["median"] == 50).all()
+    assert plot_ascents(table, rates).axes

@@ -92,8 +92,8 @@ def plot_send_factors(rates: pd.DataFrame) -> Figure:
         _headline(
             fig,
             "I send less as a session goes on, and rest days make no clear difference",
-            "V6 to V11 climbs since August 2022, adjusted for grade, time period, repeats and "
-            "the other two factors. Bars are 95% intervals.",
+            "V6 to V11 climbs since August 2022, adjusted for grade, time period, repeats, "
+            "ascents and the other two factors. Bars are 95% intervals.",
         )
         fig.tight_layout(rect=(0, 0, 1, 0.86), w_pad=2)
     plt.close(fig)  # so a notebook shows it once, where it is asked for
@@ -121,8 +121,8 @@ def plot_send_rate_over_time(rates: pd.DataFrame) -> Figure:
         _headline(
             fig,
             "My send rate at the same grades rose to 2025, then dropped with the new app",
-            "V6 to V11 climbs. Adjusted for grade, angle, rest, session position "
-            "and repeats. Bars are 95% intervals.",
+            "V6 to V11 climbs. Adjusted for grade, ascents, angle, rest, session "
+            "position and repeats. Bars are 95% intervals.",
         )
         fig.tight_layout(rect=(0, 0, 1, 0.86))
     plt.close(fig)  # so a notebook shows it once, where it is asked for
@@ -189,5 +189,33 @@ def plot_calibration(tables: dict[str, dict[str, pd.DataFrame]]) -> Figure:
             "Last three months, in fifths by predicted chance. The dashed line is perfect.",
         )
         fig.tight_layout(rect=(0, 0, 1, 0.87), w_pad=3)
+    plt.close(fig)  # so a notebook shows it once, where it is asked for
+    return fig
+
+
+def plot_ascents(by_period: pd.DataFrame, rates: pd.DataFrame) -> Figure:
+    rows = rates[(rates["factor"] == "ascents") & (rates["level"] != "unknown")]
+    with plt.rc_context(STYLE):
+        fig, (left, right) = plt.subplots(1, 2, figsize=(12, 4.6))
+        labels = [p.replace(" ", "\n") for p in by_period["period"]]
+        _points(left, labels, by_period["median"], by_period["low"], by_period["high"], line=True)
+        left.set_yscale("log")
+        left.set_yticks([1, 10, 100, 1000, 10000], ["1", "10", "100", "1,000", "10,000"])
+        left.minorticks_off()
+        left.tick_params(axis="x", labelsize=8)
+        left.set_title("Ascents of the climbs I tried for the first time", loc="left", fontsize=11)
+        left.set_ylabel("Median, with the middle half")
+        _points(right, rows["level"], rows["adjusted"], rows["low"], rows["high"])
+        right.set_ylim(0.2, 0.8)
+        right.yaxis.set_major_formatter(PercentFormatter(1))
+        right.set_title("My send rate at the same grade", loc="left", fontsize=11)
+        right.set_xlabel("Ascents by anyone")
+        _headline(
+            fig,
+            "I moved to climbs with fewer ascents, and I send the least-climbed ones less often",
+            "Ascent counts are from January 2026. Send rates are for V6 to V11 climbs, adjusted for "
+            "the other factors, with 95% intervals.",
+        )
+        fig.tight_layout(rect=(0, 0, 1, 0.86), w_pad=3)
     plt.close(fig)  # so a notebook shows it once, where it is asked for
     return fig

@@ -15,7 +15,8 @@ CONTESTED = (FONT_TO_NUM["7a"], FONT_TO_NUM["8a"])  # V6 to V11
 
 REST_BINS = {"1": 1, "2": 2, "3": 3, "4": 4, "5-7": 7, "8-14": 14, "15+": np.inf}
 POSITION_BINS = {"1-3": 3, "4-6": 6, "7-9": 9, "10-12": 12, "13-15": 15, "16-20": 20, "21+": np.inf}
-FACTORS = ["grade", "period", "sent_before", "angle", "rest", "position"]
+ASCENT_BINS = {"1-3": 3, "4-10": 10, "11-30": 30, "31-100": 100, "101-1000": 1000, "1000+": np.inf}
+FACTORS = ["grade", "period", "sent_before", "angle", "rest", "position", "ascents"]
 
 
 def _bin(values: pd.Series, bins: dict[str, float]) -> pd.Series:
@@ -48,6 +49,9 @@ def contested_climbs(days: pd.DataFrame) -> pd.DataFrame:
             "angle": angle.astype(str).where(angle > 30, "20-30"),
             "rest": _bin(rows["days_since_session"], REST_BINS),
             "position": _bin(rows["session_position"], POSITION_BINS),
+            "ascents": _bin(rows["ascents"], ASCENT_BINS)
+            .cat.add_categories("unknown")
+            .fillna("unknown"),
         }
     ).dropna(ignore_index=True)
 
@@ -116,7 +120,7 @@ def app_switch_check(climbs: pd.DataFrame, since: str = "2025-07-01", **kwargs) 
     recent = climbs[climbs["date"] >= since]
     recent = recent.assign(app=np.where(recent["date"] < CUTOVER, "old app", "new app"))
     first_try = recent["tried_before"] == 0
-    base = ["grade", "angle", "rest", "position"]
+    base = ["grade", "angle", "rest", "position", "ascents"]
     history = ["tried_before", "sent_before"]
     sets = {
         "all climbs": (recent, base + history),
@@ -129,6 +133,35 @@ def app_switch_check(climbs: pd.DataFrame, since: str = "2025-07-01", **kwargs) 
         out.append(rates[rates["factor"] == "app"].assign(climbs_used=name))
     table = pd.concat(out, ignore_index=True).drop(columns="factor")
     return table.rename(columns={"level": "app"}).set_index(["climbs_used", "app"])
+
+
+def app_grade_check(days: pd.DataFrame) -> pd.DataFrame:
+    """New app's community grade minus the old app's, for the same climbs at the same angle.
+
+    The old app's average is rounded to a grade first, as the app did. Positive means the new
+    app grades higher.
+    """
+    climbs = days[~days["grade_filled"]].drop_duplicates(["key", "angle"])
+    climbs = climbs.dropna(subset=["community_num", "average_num"])
+    change = (climbs["community_num"] - climbs["average_num"].round()).astype(float)
+    group = np.where(climbs["date"] < CUTOVER, "first logged in the old app", "in the new app")
+    return change.groupby(group).agg(
+        climbs="size",
+        same=lambda c: (c == 0).mean(),
+        lower=lambda c: (c < 0).mean(),
+        higher=lambda c: (c > 0).mean(),
+        mean_change="mean",
+    )
+
+
+def ascents_by_period(days: pd.DataFrame) -> pd.DataFrame:
+    """How well-travelled the climbs I tried for the first time were, by half-year."""
+    first = days[(days["days_tried_before"] == 0) & days["ascents"].notna()]
+    ascents = first["ascents"].astype(float)
+    half = first["date"].dt.year.astype(str) + " H" + ((first["date"].dt.month > 6) + 1).astype(str)
+    table = ascents.groupby(half).quantile([0.25, 0.5, 0.75]).unstack()
+    table.columns = ["low", "median", "high"]
+    return table.assign(climbs=ascents.groupby(half).size()).rename_axis("period").reset_index()
 
 
 def grade_differences(days: pd.DataFrame, n_boot: int = 1000, seed: int = 0) -> pd.DataFrame:
