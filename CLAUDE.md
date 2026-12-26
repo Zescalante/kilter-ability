@@ -24,6 +24,7 @@ This repo is meant to be public. Treat every commit as published.
 
 - Logic lives in `src/kilter/`. Notebooks import from it and only explore or present.
 - Every cleaning rule has a test.
+- Every milestone adds tests for its own step, plus at least one that runs it on the output of the earlier steps. Run the whole suite before opening or updating a pull request, and rebuild the dataset if the pipeline changed.
 - Files in `data/raw/` are never edited. Everything in `data/processed/` can be rebuilt from them.
 - Set and record random seeds for simulation and sampling.
 - Before reporting a model result, check R-hat, effective sample size and divergences, and report any problem along with the result.
@@ -33,6 +34,7 @@ This repo is meant to be public. Treat every commit as published.
 
 ```bash
 uv sync            # install
+uv run python -m kilter.build  # rebuild the tidy dataset
 uv run pytest      # tests
 uv run ruff check  # lint
 ```

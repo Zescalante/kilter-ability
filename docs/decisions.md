@@ -10,3 +10,9 @@ One line per decision, newest last. "Proposed" means Claude chose a default that
 | 2026-12-25 | "What makes a send more likely" is a main question, starting with wall angle and rest days | Zach wants to know which factors matter | Decided |
 | 2026-12-25 | Difficulty in the model is the community grade, not Zach's grade | Zach's grade can be influenced by how the climb went, which would leak the outcome into the predictor. Charts still use Zach's grade first | Decided |
 | 2026-12-25 | Also test position in the session as a factor | Climbs were logged as they happened, so the order is usable | Decided |
+| 2026-12-25 | 1A/V0 in the new app means "no grade" | All 136 rows with it are unsent climbs with no grade from Zach | Proposed |
+| 2026-12-25 | Keep rows with no community grade, marked as missing | Most are failures, so dropping them would bias ability upward | Proposed |
+| 2026-12-25 | Tries count up to the first send of the day | A second lap after a send says little about how hard the first was | Proposed |
+| 2026-12-25 | One session is one calendar day | No session crosses midnight in the corrected log | Proposed |
+| 2026-12-26 | Move Aurora's times forward by 8 hours all year | A dated video confirms it in summer. In winter, 10 hours would put ten sessions past an 11 pm closing time and 8 hours puts none | Decided |
+| 2026-12-26 | Every milestone is tested alone and together with the earlier steps | Zach wants each step to keep working when combined | Decided |
