@@ -60,6 +60,7 @@ def plot_grade_differences(diffs: pd.DataFrame) -> Figure:
             "Sends I graded, by year. Bars are 95% intervals.",
         )
         fig.tight_layout(rect=(0, 0, 1, 0.86), w_pad=3)
+    plt.close(fig)  # so a notebook shows it once, where it is asked for
     return fig
 
 
@@ -90,6 +91,7 @@ def plot_send_factors(rates: pd.DataFrame) -> Figure:
             "the other two factors. Bars are 95% intervals.",
         )
         fig.tight_layout(rect=(0, 0, 1, 0.86), w_pad=2)
+    plt.close(fig)  # so a notebook shows it once, where it is asked for
     return fig
 
 
@@ -118,4 +120,5 @@ def plot_send_rate_over_time(rates: pd.DataFrame) -> Figure:
             "and repeats. Bars are 95% intervals.",
         )
         fig.tight_layout(rect=(0, 0, 1, 0.86))
+    plt.close(fig)  # so a notebook shows it once, where it is asked for
     return fig
