@@ -113,6 +113,7 @@ Results are in `notebooks/03_ability_model.ipynb`. Ability is given as the grade
 - **Recovery test:** passed on six simulated climbers. The true ability is inside the 95% band in 99% of weeks, and 52 of 54 known effects are inside their intervals. Leaving out ascents creates a false decline of about 0.4 of a grade.
 - **Ability** rose from about 7a+ (V7) in late 2022 to 7b+ (V8) in late 2025. In the second half of 2026 it was about 0.85 of a Font grade lower than a year before (95% interval 0.4 to 1.3). Changing one assumption at a time gives falls of 0.6 to 1.1.
 - **The app switch can't explain all of the fall,** because much of it comes in January and February 2026, before the switch.
+- **Reduced climbing fits the timing.** From January to May 2026 I logged about one session a week, down from 2.4. It is a plausible part of the fall, not a proven cause: a similar quiet stretch in early 2025 came with no fall.
 
 ### 4. Send-likelihood factors
 Adds these to βx in the main model, so each is estimated with ability and difficulty already accounted for.
