@@ -254,3 +254,27 @@ def test_build_from_files(tmp_path):
     assert days["community_grade"].isna().to_dict() == {
         "Alpha": False, "Beta": True, "Gamma": True, "Delta": False,
     }  # fmt: skip
+
+
+def test_only_the_new_app_has_a_reliable_clock():
+    old = log(("2026-03-13 10:00", "Alpha", 40, True, 1))
+    new = log(("2026-04-24 18:00", "Beta", 40, True, 1), community_grade="7a")
+    days = add_features(to_climb_days(combine_logs(old, new)))
+    assert days["clock_reliable"].tolist() == [False, True]
+
+
+def test_clock_error_that_keeps_the_date_changes_no_factor():
+    old = log(
+        ("2023-01-01 10:00", "Alpha", 40, False, 2),
+        ("2023-01-01 10:20", "Beta", 40, True, 1),
+        ("2023-01-04 09:00", "Alpha", 40, True, 1),
+    )
+    new = log(
+        ("2023-01-01 10:00", "Alpha", 40, False, 2),
+        ("2023-01-01 10:20", "Beta", 40, True, 1),
+        community_grade=["7a", "7b"],
+    )
+    shifted = [df.assign(logged_at=df["logged_at"] + pd.Timedelta("5h")) for df in (old, new)]
+    before = add_features(to_climb_days(combine_logs(old, new)))
+    after = add_features(to_climb_days(combine_logs(*shifted)))
+    pd.testing.assert_frame_equal(before.drop(columns="logged_at"), after.drop(columns="logged_at"))

@@ -14,3 +14,5 @@ One line per decision, newest last. "Proposed" means Claude chose a default that
 | 2026-12-25 | Keep rows with no community grade, marked as missing | Most are failures, so dropping them would bias ability upward | Proposed |
 | 2026-12-25 | Tries count up to the first send of the day | A second lap after a send says little about how hard the first was | Proposed |
 | 2026-12-25 | One session is one calendar day | No session crosses midnight in the logs | Proposed |
+| 2026-12-26 | Leave Aurora's times of day as recorded, marked unreliable | They are off by a time zone error whose size the data can't settle, and no planned factor uses time of day | Proposed |
+| 2026-12-26 | Every milestone is tested alone and together with the earlier steps | Zach wants each step to keep working when combined | Decided |

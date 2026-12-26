@@ -100,7 +100,8 @@ Model which grades I choose to try, so selection is handled directly. Then chang
 - The community grade is probably today's consensus, not the grade when I climbed the problem.
 - Some entries are probably friends' sends.
 - Climbs are identified by name and angle only, so different problems with the same name are treated as one.
-- The new app's clock may not be local time. Its sessions sit around 5 to 8 pm, where Aurora's sat around 9 am to 1 pm. Dates and order within a day look unaffected, but don't compare time of day across the two apps until this is settled.
+- **Aurora's times of day are wrong and can't be used.** Zach climbs in the evening, but Aurora has most sessions between 8 am and 2 pm, and a few at 3 to 5 am. Its times sit exactly one US Eastern UTC offset (4 or 5 hours) behind the time its server recorded, which suggests a time zone conversion went wrong. Adding the offset once puts the typical start near 3 pm, and adding it twice puts it near 7 pm. The export has no independent clock to say which is right, so the times are left as recorded and marked with `clock_reliable = False`.
+- This doesn't affect the planned factors. Rest days use dates, and session position uses order within the day. Adding the offset once moves no climb to another date. Adding it twice would move 7 log entries, in two sessions. Time of day itself can't be a factor before March 2026.
 
 ## Milestones
 
