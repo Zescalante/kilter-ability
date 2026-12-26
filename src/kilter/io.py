@@ -1,8 +1,7 @@
 """Load the Aurora JSON export and the BoardLib CSV export.
 
 Both loaders return one row per log entry with the same columns: logged_at, climb,
-angle, sent, tries, own_grade, comment. BoardLib rows also have community_grade. Aurora
-rows also have created_at, which clean.fix_aurora_clock needs.
+angle, sent, tries, own_grade, comment. BoardLib rows also have community_grade.
 """
 
 import json
@@ -43,8 +42,7 @@ def load_aurora(path: Path) -> pd.DataFrame:
     )
     log = pd.concat([sends, fails], ignore_index=True)
     log["logged_at"] = pd.to_datetime(log["climbed_at"])
-    log["created_at"] = pd.to_datetime(log["created_at"], format="ISO8601")
-    return log[LOG_COLUMNS + ["created_at"]].sort_values("logged_at", ignore_index=True)
+    return log[LOG_COLUMNS].sort_values("logged_at", ignore_index=True)
 
 
 def load_boardlib(path: Path) -> pd.DataFrame:

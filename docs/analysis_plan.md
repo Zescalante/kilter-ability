@@ -35,8 +35,8 @@ At a given ability and grade, how do these change my chance of sending?
 - Match Aurora rows to the BoardLib file by climb name and angle, nearest in time, to get the community grade. Names are compared on letters and digits only, because the Aurora export turned emoji into "?". Climbs that look renamed are matched by angle and time.
 - The new app shows 1A/V0 on climbs nobody has graded. That is treated as a missing grade, not as V0. None of these climbs were sent.
 - Rows with no community grade are kept and marked. In the model period that is 277 of 4,808 rows, and 244 of them are days I didn't send. Dropping them would make me look stronger than I am, so milestone 4 has to choose how the model handles them.
-- **Aurora's clock is wrong and is corrected.** Its times are behind local time by twice the UTC offset: 8 hours in summer and 10 in winter. A video from September 29, 2025 confirms the 8 hours to within a minute of a logged climb. The 10 hours is inferred: Aurora's own timestamps show the same error growing from 4 to 5 hours per step in winter, but no winter recording has been checked.
-- A climbing day ends at 4 am, so the two winter sessions that pass midnight after the correction stay whole. This also means the correction changes no dates, rest days or session positions.
+- **Aurora's clock is wrong and is corrected** by adding 8 hours. A video from September 29, 2025 matches a logged climb to within a minute at 8 hours. Winter has no such recording, but gyms closing around 11 pm rule out the 10 hours first tried: ten winter sessions would run past 11 pm, one of them to 12:19 am. At 8 hours none do.
+- One session is one calendar day. No session crosses midnight after the correction, and the correction changes no dates, rest days or session positions.
 - Flag likely friends' sends from their comments and leave them out of the fit. The rule finds three, all before the model period.
 - **Which grade to use:** the model uses the community grade as difficulty. Descriptive charts use my grade where I gave one, otherwise the community grade.
 
@@ -102,7 +102,8 @@ Model which grades I choose to try, so selection is handled directly. Then chang
 - The community grade is probably today's consensus, not the grade when I climbed the problem.
 - Some entries are probably friends' sends.
 - Climbs are identified by name and angle only, so different problems with the same name are treated as one.
-- Aurora's times of day are corrected, not original. The winter correction is less certain than the summer one (see Data).
+- Aurora's times of day are corrected, not original. Winter times could still be off by about an hour, so time of day is only approximate before March 2026.
+- Session position assumes climbs were logged as they happened. No session of five or more climbs looks entered in one go: the typical gap between entries is at least about two minutes in every one. A few may still have been logged afterwards.
 
 ## Milestones
 

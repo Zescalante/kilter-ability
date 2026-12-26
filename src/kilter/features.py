@@ -14,7 +14,7 @@ OFF_KILTER = (pd.Timestamp("2024-07-01"), pd.Timestamp("2024-12-31"))
 def add_features(days: pd.DataFrame) -> pd.DataFrame:
     """Add model and chart columns to the one-row-per-climb-day table.
 
-    A session is one climbing day. Rest and session position only see logged Kilter climbs.
+    A session is one calendar day. Rest and session position only see logged Kilter climbs.
     """
     days = days.sort_values(["logged_at", "key"], ignore_index=True)
 

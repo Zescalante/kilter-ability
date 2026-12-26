@@ -8,8 +8,8 @@ import pandas as pd
 # Aurora is used before this date, BoardLib from it onward.
 CUTOVER = pd.Timestamp("2026-03-14")
 
-# A climbing day runs until this hour, so a session that passes midnight stays whole.
-DAY_ENDS_AT = pd.Timedelta("4h")
+# Aurora's times are behind local time by this much. See the data rules in the plan.
+AURORA_CLOCK_ERROR = pd.Timedelta("8h")
 
 # Comments like "Sam's first kilter" or "Sam's 2nd problem".
 FRIEND_COMMENT = r"^[A-Z]\w+['’]s (?:first|\d+(?:st|nd|rd|th))\b"
@@ -24,23 +24,6 @@ def climb_key(name: str) -> str:
     text = unicodedata.normalize("NFKD", name).casefold()
     letters = re.sub(r"[^\w\s]|_", "", text)
     return " ".join(letters.split()) or text.strip()
-
-
-def fix_aurora_clock(logged_at: pd.Series, created_at: pd.Series) -> pd.Series:
-    """Correct Aurora's times, which had the UTC offset subtracted twice too often.
-
-    The export's created_at is ahead of logged_at by exactly one offset: 4 hours in US
-    Eastern summer time, 5 in winter. Local time is two offsets ahead of logged_at. Entries
-    added long after the climb don't show the offset, so they use the US Eastern one.
-    """
-    gap = (created_at - logged_at) / pd.Timedelta("1h")
-    shown = gap.round().where((gap - gap.round()).abs() < 0.25)
-    noon = logged_at.dt.normalize() + pd.Timedelta("12h")
-    eastern = noon - noon.dt.tz_localize("UTC").dt.tz_convert("America/New_York").dt.tz_localize(
-        None
-    )
-    offset = shown.where(shown.isin([4, 5]), eastern / pd.Timedelta("1h"))
-    return logged_at + pd.to_timedelta(2 * offset, unit="h")
 
 
 def add_community_grade(
@@ -81,22 +64,22 @@ def combine_logs(aurora: pd.DataFrame, boardlib: pd.DataFrame) -> pd.DataFrame:
     boardlib = boardlib.assign(key=boardlib["climb"].map(climb_key), source="boardlib")
     old = add_community_grade(aurora[aurora["logged_at"] < CUTOVER], boardlib)
     # BoardLib copied Aurora's wrong clock, so this has to come after matching by time.
-    old["logged_at"] = fix_aurora_clock(old["logged_at"], old["created_at"])
+    old["logged_at"] += AURORA_CLOCK_ERROR
     new = boardlib[boardlib["logged_at"] >= CUTOVER]
     log = pd.concat([old, new], ignore_index=True)
     comment = log["comment"].astype("string").fillna("")
     log["maybe_friend"] = comment.str.contains(FRIEND_COMMENT).astype(bool)
-    return log.drop(columns=["comment", "created_at"]).sort_values("logged_at", ignore_index=True)
+    return log.drop(columns="comment").sort_values("logged_at", ignore_index=True)
 
 
 def to_climb_days(log: pd.DataFrame) -> pd.DataFrame:
-    """Reduce the log to one row per climb, angle and climbing day.
+    """Reduce the log to one row per climb, angle and day.
 
     Tries run up to the first send of the day, including failed tries logged before it.
     Anything logged after that send is ignored. Without a send, all the day's tries count.
     """
     keys = ["date", "key", "angle"]
-    log = log.assign(date=(log["logged_at"] - DAY_ENDS_AT).dt.normalize()).sort_values("logged_at")
+    log = log.assign(date=log["logged_at"].dt.normalize()).sort_values("logged_at")
     sends_before = log.groupby(keys)["sent"].cumsum() - log["sent"]
     log = log[sends_before == 0]
     days = log.groupby(keys, as_index=False).agg(
