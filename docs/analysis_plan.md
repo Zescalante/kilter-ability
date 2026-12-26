@@ -126,7 +126,7 @@ Model which grades I choose to try, so selection is handled directly. Then chang
 
 - I chose which problems to try and log, so the data is concentrated near my level.
 - Failed attempts only exist from August 2022.
-- Tries were recorded in three different ways over the years. The new app also leaves out failed tries on a climb I sent later the same day, so 2026 can look flashier than it was.
+- Tries were recorded in three different ways over the years. The new app's export adds failed tries before a same-day send to that send and drops any after it, which matches the rule used for Aurora.
 - The community grade is probably today's consensus, not the grade when I climbed the problem.
 - Some entries are probably friends' sends.
 - Climbs are identified by name and angle only, so different problems with the same name are treated as one.
