@@ -1,15 +1,16 @@
 """Cleaning rules, checked on made-up climbs."""
 
 import json
+import sqlite3
 
 import pandas as pd
 import pytest
 
 from kilter.build import build
-from kilter.clean import climb_key, combine_logs, to_climb_days
+from kilter.clean import add_climb_stats, climb_key, combine_logs, to_climb_days
 from kilter.features import add_features
-from kilter.grades import FONT, V, font_to_num, font_to_v, parse_font
-from kilter.io import load_aurora, load_boardlib, parse_tries
+from kilter.grades import FONT, V, font_to_num, font_to_v, num_to_font, parse_font
+from kilter.io import load_aurora, load_boardlib, load_climb_stats, parse_tries
 
 
 def log(*rows, **extra):
@@ -130,6 +131,45 @@ def test_friend_comments_are_flagged():
     assert "comment" not in result
 
 
+# Ascent counts
+
+
+def make_climb_db(path, *rows):
+    """A tiny copy of the old app's database. Rows are (name, angle, ascents, difficulty)."""
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE climbs (uuid, name)")
+        db.execute(
+            "CREATE TABLE climb_stats (climb_uuid, angle, ascensionist_count, difficulty_average)"
+        )
+        for i, (name, *stats) in enumerate(rows):
+            db.execute("INSERT INTO climbs VALUES (?, ?)", (i, name))
+            db.execute("INSERT INTO climb_stats VALUES (?, ?, ?, ?)", (i, *stats))
+    return path
+
+
+def test_num_to_font_rounds_to_the_nearest_grade():
+    fonts = num_to_font(pd.Series([12.4, 12.6, None]))
+    assert fonts[:2].tolist() == ["7a", "7a+"]
+    assert fonts.isna()[2]
+
+
+def test_climb_stats_match_on_angle_and_prefer_the_popular_namesake():
+    entries = log(
+        ("2023-01-01 10:00", "Alpha", 40, True, 1), ("2023-01-01 10:05", "Alpha", 50, True, 1)
+    )
+    entries["key"] = "alpha"
+    entries["community_grade"] = pd.Series(["7b", None], dtype="string")
+    stats = pd.DataFrame(
+        {"climb": ["alpha", "Alpha", "ALPHA"], "angle": [40, 40, 50], "ascents": [900, 3, 7],
+         "average_num": [12.1, 18.0, 15.8]}
+    )  # fmt: skip
+    result = add_climb_stats(entries, stats)
+    assert len(result) == 2
+    assert result["ascents"].tolist() == [900, 7]
+    assert result["community_grade"].tolist() == ["7b", "7c"]  # only the missing one is filled
+    assert result["grade_filled"].tolist() == [False, True]
+
+
 # One row per climb, angle and day
 
 
@@ -247,7 +287,25 @@ def test_build_from_files(tmp_path):
     assert len(load_aurora(aurora)) == 3
     assert len(load_boardlib(boardlib)) == 3
 
-    days = build(aurora, boardlib).set_index("climb")
+    stats = make_climb_db(
+        tmp_path / "climbs.db",
+        ("Alpha", 40, 500, 23.2),
+        ("Beta", 40, 2, 24.6),
+        ("Gamma", 50, 1, 25.0),
+    )
+    assert load_climb_stats(stats)["average_num"].round(1).tolist() == [13.2, 14.6, 15.0]
+
+    days = build(aurora, boardlib, stats).set_index("climb")
+    assert days["ascents"].fillna(0).to_dict() == {"Alpha": 500, "Beta": 2, "Gamma": 1, "Delta": 0}
+    assert days["grade_filled"].to_dict() == {
+        "Alpha": False,
+        "Beta": True,
+        "Gamma": True,
+        "Delta": False,
+    }
+    assert days["community_grade"].to_dict() == {
+        "Alpha": "7a+", "Beta": "7b+", "Gamma": "7b+", "Delta": "7a",
+    }  # fmt: skip
     assert days["sent"].to_dict() == {"Alpha": True, "Beta": True, "Gamma": False, "Delta": True}
     assert days["tries"].to_dict() == {"Alpha": 3, "Beta": 2, "Gamma": 4, "Delta": 1}
     assert days["logged_at"].dt.hour.to_dict() == {
@@ -257,9 +315,6 @@ def test_build_from_files(tmp_path):
         "Delta": 17,
     }
     assert days.loc["Alpha", "community_grade"] == "7a+"
-    assert days["community_grade"].isna().to_dict() == {
-        "Alpha": False, "Beta": True, "Gamma": True, "Delta": False,
-    }  # fmt: skip
 
 
 # Aurora's clock

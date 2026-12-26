@@ -1,15 +1,17 @@
-"""Load the Aurora JSON export and the BoardLib CSV export.
+"""Load the Aurora JSON export, the BoardLib CSV export and the old app's climb database.
 
-Both loaders return one row per log entry with the same columns: logged_at, climb,
+The two log loaders return one row per log entry with the same columns: logged_at, climb,
 angle, sent, tries, own_grade, comment. BoardLib rows also have community_grade.
 """
 
 import json
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pandas as pd
 
-from kilter.grades import parse_font
+from kilter.grades import AURORA_DIFFICULTY_OF_4A, parse_font
 
 LOG_COLUMNS = ["logged_at", "climb", "angle", "sent", "tries", "own_grade", "comment"]
 
@@ -52,3 +54,19 @@ def load_boardlib(path: Path) -> pd.DataFrame:
     log["own_grade"] = parse_font(log["logged_grade"]).where(log["sent"])
     log["community_grade"] = parse_font(log["displayed_grade"])
     return log[LOG_COLUMNS + ["community_grade"]].sort_values("logged_at", ignore_index=True)
+
+
+def load_climb_stats(path: Path) -> pd.DataFrame:
+    """Ascent count and average grade for each climb and angle, as of January 2026.
+
+    The average is on the numeric Font scale but not rounded to a whole grade.
+    """
+    query = """
+        SELECT climbs.name AS climb, climb_stats.angle, ascensionist_count AS ascents,
+               difficulty_average AS average_num
+        FROM climb_stats JOIN climbs ON climbs.uuid = climb_stats.climb_uuid
+    """
+    with closing(sqlite3.connect(f"file:{Path(path).resolve()}?mode=ro", uri=True)) as db:
+        stats = pd.read_sql(query, db)
+    stats["average_num"] -= AURORA_DIFFICULTY_OF_4A
+    return stats

@@ -5,6 +5,8 @@ import unicodedata
 
 import pandas as pd
 
+from kilter.grades import num_to_font
+
 # Aurora is used before this date, BoardLib from it onward.
 CUTOVER = pd.Timestamp("2026-03-14")
 
@@ -72,6 +74,21 @@ def combine_logs(aurora: pd.DataFrame, boardlib: pd.DataFrame) -> pd.DataFrame:
     return log.drop(columns="comment").sort_values("logged_at", ignore_index=True)
 
 
+def add_climb_stats(log: pd.DataFrame, stats: pd.DataFrame) -> pd.DataFrame:
+    """Add each climb's ascent count and unrounded grade, and fill in missing grades.
+
+    Climbs are matched by name and angle. When several share a name, the one with the most
+    ascents is the likeliest. Climbs set after January 2026 have no match.
+    """
+    stats = stats.assign(key=stats["climb"].map(climb_key))
+    best = stats.sort_values("ascents").drop_duplicates(["key", "angle"], keep="last")
+    log = log.merge(best[["key", "angle", "ascents", "average_num"]], how="left")
+    log["ascents"] = log["ascents"].astype("Int64")
+    log["grade_filled"] = log["community_grade"].isna() & log["average_num"].notna()
+    log["community_grade"] = log["community_grade"].fillna(num_to_font(log["average_num"]))
+    return log
+
+
 def to_climb_days(log: pd.DataFrame) -> pd.DataFrame:
     """Reduce the log to one row per climb, angle and day.
 
@@ -91,5 +108,6 @@ def to_climb_days(log: pd.DataFrame) -> pd.DataFrame:
         own_grade=("own_grade", "last"),
         community_grade=("community_grade", "last"),
         maybe_friend=("maybe_friend", "any"),
+        **{c: (c, "last") for c in ("ascents", "average_num", "grade_filled") if c in log},
     )
     return days.sort_values(["logged_at", "key"], ignore_index=True)
