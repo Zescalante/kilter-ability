@@ -240,8 +240,10 @@ def plot_ability(weeks: pd.DatetimeIndex, draws: np.ndarray, headline: str) -> F
         ax.axvspan(*OFF_KILTER, color=GRID, alpha=0.6, lw=0, zorder=0)
         low, high = np.floor(draws.min(axis=0).mean()), np.ceil(draws.max(axis=0).mean())
         ticks = np.arange(int(low) - 1, int(high) + 2)
-        ax.set_yticks(ticks, [f"{FONT[t]} / {FONT_TO_V[FONT[t]]}" for t in ticks])
+        ax.set_yticks(ticks, [f"{FONT[t]} / V{FONT_TO_V[FONT[t]]}" for t in ticks])
         ax.set_ylim(ticks[0], ticks[-1])
+        ax.xaxis.set_major_locator(MonthLocator((1, 7)))
+        ax.xaxis.set_major_formatter(DateFormatter("%b %Y"))
         ax.axvline(CUTOVER, color=MUTED, lw=1)
         ax.text(CUTOVER, ticks[0] + 0.1, " New app", color=MUTED)
         middle = OFF_KILTER[0] + (OFF_KILTER[1] - OFF_KILTER[0]) / 2

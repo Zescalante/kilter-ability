@@ -31,13 +31,13 @@ class Truth:
     )
 
 
-SHAPES = ("flat", "rising", "rise and dip")
+SHAPES = ("drifting", "rising", "rise and dip")
 
 
 def ability_curve(weeks: int, shape: str, rng: np.random.Generator) -> np.ndarray:
     """Weekly ability on the logit scale: a known shape plus small week-to-week noise."""
     x = np.linspace(0, 1, weeks)
-    if shape == "flat":
+    if shape == "drifting":
         curve = np.zeros(weeks)
     elif shape == "rising":
         curve = 1.5 * x

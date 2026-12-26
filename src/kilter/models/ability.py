@@ -155,3 +155,30 @@ def sampling_problems(fit: xr.DataTree) -> dict[str, float]:
         "smallest_ess": float(summary[["ess_bulk", "ess_tail"]].astype(float).min().min()),
         "divergences": int(fit["sample_stats"]["diverging"].sum()),
     }
+
+
+def compare_periods(
+    fit: xr.Dataset, periods: dict[str, tuple[str, str]], reference: str
+) -> pd.DataFrame:
+    """Average ability in grades for each period, and its change from the reference period.
+
+    A period is (first day, day after the last). `chance_lower` is the probability that ability
+    was lower than in the reference period.
+    """
+    weeks = fit["week"].to_index()
+    draws = fit["ability_grade"].stack(draw_id=("chain", "draw")).transpose("week", "draw_id")
+    means = {
+        name: draws.to_numpy()[(weeks >= start) & (weeks < end)].mean(axis=0)
+        for name, (start, end) in periods.items()
+    }
+    table = {}
+    for name, mean in means.items():
+        change = mean - means[reference]
+        low, high = np.percentile(mean, [2.5, 97.5])
+        change_low, change_high = np.percentile(change, [2.5, 97.5])
+        table[name] = {
+            "ability": mean.mean(), "low": low, "high": high,
+            "change": change.mean(), "change_low": change_low, "change_high": change_high,
+            "chance_lower": (change < 0).mean() if name != reference else np.nan,
+        }  # fmt: skip
+    return pd.DataFrame(table).T.rename_axis("period")

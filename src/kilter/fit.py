@@ -1,7 +1,7 @@
 """Fit the ability model and save it. The slow step, so notebooks read the saved results.
 
-uv run python -m kilter.fit             # my log, under each set of assumptions (about 15 minutes)
-uv run python -m kilter.fit --recovery  # simulated climbers with known ability (about 40 minutes)
+uv run python -m kilter.fit             # my log, under each set of assumptions (about 20 minutes)
+uv run python -m kilter.fit --recovery  # simulated climbers with known ability (about 50 minutes)
 """
 
 import argparse

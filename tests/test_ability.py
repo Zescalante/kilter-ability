@@ -15,6 +15,7 @@ from kilter.models.ability import (
     UNKNOWN,
     ability_data,
     ability_model,
+    compare_periods,
     fit_ability,
 )
 from kilter.plots import plot_ability, plot_recovery
@@ -47,7 +48,7 @@ def test_ability_curves_have_their_shape():
     end = {
         s: np.diff(ability_curve(200, s, np.random.default_rng(0))[[0, 150, -1]]) for s in SHAPES
     }
-    assert abs(end["flat"]).max() < 0.8
+    assert abs(end["drifting"]).max() < 0.8
     assert end["rising"].min() > 0
     assert end["rise and dip"][0] > 0 > end["rise and dip"][1]
 
@@ -117,3 +118,14 @@ def test_saved_fits_can_be_read_back_and_plotted(climber, tmp_path):
     assert plot_ability(weeks, ability["ability_grade"].to_numpy(), "Test").axes
     example = (truth.loc[weeks], draws["main"], draws["ignore_ascents"])
     assert plot_recovery({"Test": example}).axes
+
+
+def test_compare_periods_measures_change_from_the_reference():
+    weeks = pd.date_range("2025-01-06", periods=4, freq="7D")
+    grades = np.array([[[14.0, 14.0, 13.0, 13.5]], [[15.0, 15.0, 14.5, 14.5]]])
+    fit = xr.Dataset({"ability_grade": (("chain", "draw", "week"), grades)}, {"week": weeks})
+    periods = {"before": ("2025-01-01", "2025-01-20"), "after": ("2025-01-20", "2025-02-10")}
+    table = compare_periods(fit, periods, "before")
+    assert table.loc["before", ["ability", "change"]].tolist() == [14.5, 0]
+    assert table.loc["after", "change"] == pytest.approx(-0.625)
+    assert table.loc["after", "chance_lower"] == 1
