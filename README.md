@@ -4,7 +4,7 @@ How has my climbing ability changed over six years on the Kilter Board, once you
 
 This project fits a Bayesian model of ability over time to my own logbook (September 2020 to now). It also asks what makes a send more likely, such as wall angle and rest days.
 
-**Status:** the tidy dataset is built. Exploration is next. The method is in [docs/analysis_plan.md](docs/analysis_plan.md), and the choices behind it are in [docs/decisions.md](docs/decisions.md).
+**Status:** the tidy dataset and a first exploration are done. The Elo baseline is next. The method is in [docs/analysis_plan.md](docs/analysis_plan.md), and the choices behind it are in [docs/decisions.md](docs/decisions.md).
 
 ## Setup
 

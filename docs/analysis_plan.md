@@ -45,6 +45,21 @@ At a given ability and grade, how do these change my chance of sending?
 - January to June 2021 was mostly a break from climbing.
 - July to December 2024 was regular climbing, but not on the Kilter Board.
 
+## What the exploration found
+
+First looks from milestone 2, on V6 to V11 climbs since August 2022. They adjust for grade, period, repeats and the other factors with a simple regression. The main model replaces them. See `notebooks/01_exploration.ipynb`.
+
+- **Grades:** I graded harder than the community in 2020 by about 0.6 of a Font grade. Since 2023 the yearly average has been within about 0.1. The match may partly be anchoring, because the app shows the community grade.
+- **Session position** has the clearest pattern: about 61% for the first three climbs, falling to 37% after the 20th.
+- **Wall angle:** 40° is my best angle at about 55%. 55° and 60° are lower, at 41% and 44%. That gap may be understated, because about 10% of the climbs I tried there have no community grade and are left out, against 3% at 40°.
+- **Rest days** show no clear pattern.
+- **The app switch overlaps the 2026 question.** The adjusted send rate drops right when the new app starts, in April 2026, and partly recovers by the end of the year. I logged climbs the same way in both apps, but the new app's community grades felt lower to me. The data doesn't support a lower grade across the board:
+  - Every community grade here comes from the new app, so a uniform shift would affect all years alike and couldn't cause a drop at the switch.
+  - The grades I gave in the old app in 2025 match today's community grades on 90% of sends, with no average difference.
+  - On climbs new to me since the switch, I graded a little lower than the community (0.11 of a grade), not higher.
+  - The drop also appears when I went back to climbs from the old app, at 44% before and 27% after.
+- Climbs first logged in the new app could still be graded low, because nothing from before the switch exists to compare them with. My own grades may also lean on the grade shown. Difficulty stays the community grade, and milestone 4 should check whether the result changes when these climbs get their own offset.
+
 ## Models
 
 Built in order, each finished before the next starts.
@@ -129,6 +144,7 @@ src/kilter/
   io.py             load the two exports
   clean.py          combine sources, unify tries, flag friends' sends
   grades.py         Font, V and numeric grades
+  explore.py        first-look comparisons for the exploration
   features.py       sessions, rest days, session position, repeats, off-Kilter periods
   models/elo.py     baseline
   models/ability.py PyMC model
