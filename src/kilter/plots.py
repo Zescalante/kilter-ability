@@ -1,11 +1,15 @@
 """Figures for the notebooks and the write-up."""
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
+from matplotlib.axes import Axes
 from matplotlib.dates import DateFormatter, MonthLocator
 from matplotlib.figure import Figure
 from matplotlib.ticker import PercentFormatter
 
+from kilter.clean import CUTOVER
+from kilter.features import OFF_KILTER
 from kilter.grades import FONT, FONT_TO_V
 
 INK, MUTED, GRID, BLUE = "#191919", "#666666", "#e4e4e4", "#257de0"
@@ -218,4 +222,63 @@ def plot_ascents(by_period: pd.DataFrame, rates: pd.DataFrame) -> Figure:
         )
         fig.tight_layout(rect=(0, 0, 1, 0.86), w_pad=3)
     plt.close(fig)  # so a notebook shows it once, where it is asked for
+    return fig
+
+
+def _band(ax: Axes, weeks: pd.DatetimeIndex, draws: np.ndarray, color: str, label: str) -> None:
+    """Median line with a 95% band, from draws of shape (weeks, draws)."""
+    low, middle, high = np.percentile(draws, [2.5, 50, 97.5], axis=1)
+    ax.fill_between(weeks, low, high, color=color, alpha=0.18, lw=0)
+    ax.plot(weeks, middle, color=color, lw=2, label=label)
+
+
+def plot_ability(weeks: pd.DatetimeIndex, draws: np.ndarray, headline: str) -> Figure:
+    """Weekly ability in grades, with the off-Kilter period and the app switch marked."""
+    with plt.rc_context(STYLE):
+        fig, ax = plt.subplots(figsize=(10, 4.8))
+        _band(ax, weeks, draws, BLUE, "Ability")
+        ax.axvspan(*OFF_KILTER, color=GRID, alpha=0.6, lw=0, zorder=0)
+        low, high = np.floor(draws.min(axis=0).mean()), np.ceil(draws.max(axis=0).mean())
+        ticks = np.arange(int(low) - 1, int(high) + 2)
+        ax.set_yticks(ticks, [f"{FONT[t]} / {FONT_TO_V[FONT[t]]}" for t in ticks])
+        ax.set_ylim(ticks[0], ticks[-1])
+        ax.axvline(CUTOVER, color=MUTED, lw=1)
+        ax.text(CUTOVER, ticks[0] + 0.1, " New app", color=MUTED)
+        middle = OFF_KILTER[0] + (OFF_KILTER[1] - OFF_KILTER[0]) / 2
+        ax.text(middle, ticks[0] + 0.1, "Mostly off Kilter", color=MUTED, ha="center")
+        _headline(
+            fig,
+            headline,
+            "The grade I have a 50% chance of sending on each try, with a 95% band. For a new climb "
+            "at 40° with 101 to 1,000 ascents.",
+        )
+        fig.tight_layout(rect=(0, 0, 1, 0.87))
+    plt.close(fig)
+    return fig
+
+
+def plot_recovery(examples: dict[str, tuple]) -> Figure:
+    """Simulated climbers: the true ability, and what the model says with and without ascents.
+
+    `examples` maps a title to (true ability, draws with ascents, draws without).
+    """
+    with plt.rc_context(STYLE):
+        fig, axes = plt.subplots(1, len(examples), figsize=(12, 4.2), sharey=True, squeeze=False)
+        for ax, (title, (true, full, naive)) in zip(axes[0], examples.items(), strict=True):
+            _band(ax, true.index, full, BLUE, "Model")
+            middle = np.median(naive, axis=1)
+            ax.plot(true.index, middle, color=ORANGE, lw=2, label="Ignoring ascents")
+            ax.plot(true.index, true, color=INK, lw=1.5, ls=(0, (4, 2)), label="True ability")
+            ax.set_title(title, loc="left", fontsize=11)
+            ax.set_xticks([])
+        axes[0, 0].set_ylabel("Ability (logit scale)")
+        axes[0, 0].legend(frameon=False, loc="upper left")
+        _headline(
+            fig,
+            "The model finds the true ability of simulated climbers",
+            "Each climber moves to climbs with fewer ascents over time, as I did. "
+            "The band is the model's 95% interval.",
+        )
+        fig.tight_layout(rect=(0, 0, 1, 0.86))
+    plt.close(fig)
     return fig
