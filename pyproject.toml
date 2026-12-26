@@ -6,7 +6,10 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "arviz>=1.4.0",
+    "h5netcdf>=1.9.0",
+    "h5py>=3.16.0",
     "matplotlib>=3.11.2",
+    "nutpie>=0.16.11",
     "pandas>=3.1.2",
     "pyarrow>=27.0.0",
     "pymc>=6.5.1",

@@ -100,10 +100,20 @@ difficulty = a + b · community grade + problem effect
 
 - **θ[week]** is ability, as a weekly random walk. 161 of the 227 weeks in this period have any logs, so the walk carries ability across empty weeks with wider uncertainty. The level of θ and the constant `a` can't both be free, so one is fixed.
 - **b** is how much harder each grade step is for me. It is estimated, not assumed.
-- **Problem effect** is partially pooled. It is only informative for problems logged more than once. Its spread is wider for climbs with few ascents, because their grade rests on few opinions, and climbs with few ascents get their own average offset, estimated in either direction. Climbs with no ascent count are a separate group.
-- **βx** starts with wall angle and whether the climb is a repeat.
+- **Level:** ability is measured on a reference climb, a new 7b at 40° with 101 to 1,000 ascents. That fixes `a` and every reference effect at zero.
+- **Problem effect** is partially pooled. It is only informative for problems logged more than once. Its variance has a part that shrinks as ascents grow, because few ascents means a less certain grade.
+- **Ascents:** each group of ascent counts gets its own average offset, estimated in either direction. Popular climbs need one as well as rare ones, because they are easier than their grade. Climbs with no count are a separate, less certain group.
+- **Climbs with no grade** stay in. Their grade is unknown to the model and assumed to come from the same mix as the graded ones.
+- **βx** starts with wall angle, partially pooled, and whether I had sent or only tried the climb before.
 - **Tries** follow a geometric distribution. A day without a send is censored: it took more tries than were logged.
-- **Late 2024** is marked as off-Kilter, so the model doesn't read it as a layoff.
+- **Late 2024** needs no special term. The random walk has no pull toward a lower level, so a gap only widens the uncertainty. The period is marked on charts.
+
+Results are in `notebooks/03_ability_model.ipynb`. Ability is given as the grade I have a 50% chance of sending on each try.
+
+- **Recovery test:** passed on six simulated climbers. The true ability is inside the 95% band in 99% of weeks, and 52 of 54 known effects are inside their intervals. Leaving out ascents creates a false decline of about 0.4 of a grade.
+- **Ability** rose from about 7a+ (V7) in late 2022 to 7b+ (V8) in late 2025. In the second half of 2026 it was about 0.85 of a Font grade lower than a year before (95% interval 0.4 to 1.3). Changing one assumption at a time gives falls of 0.6 to 1.1.
+- **The app switch can't explain all of the fall,** because much of it comes in January and February 2026, before the switch.
+- **Reduced climbing fits the timing.** From January to May 2026 I logged about one session a week, down from 2.4. It is a plausible part of the fall, not a proven cause: a similar quiet stretch in early 2025 came with no fall.
 
 ### 4. Send-likelihood factors
 Adds these to βx in the main model, so each is estimated with ability and difficulty already accounted for.
@@ -168,6 +178,7 @@ src/kilter/
   models/elo.py     baseline
   models/ability.py PyMC model
   simulate.py       simulated climbers for the recovery test
+  fit.py            fit the ability model and save the draws
   evaluate.py       holdout, calibration, predictive checks
   plots.py          figures
 notebooks/          exploration and presentation only

@@ -4,7 +4,7 @@ How has my climbing ability changed over six years on the Kilter Board, once you
 
 This project fits a Bayesian model of ability over time to my own logbook (September 2020 to now). It also asks what makes a send more likely, such as wall angle and rest days.
 
-**Status:** the tidy dataset, a first exploration and the Elo baseline are done. The Bayesian model is next. The method is in [docs/analysis_plan.md](docs/analysis_plan.md), and the choices behind it are in [docs/decisions.md](docs/decisions.md).
+**Status:** the tidy dataset, a first exploration, the Elo baseline and the Bayesian ability model are done. What makes a send more likely is next. The method is in [docs/analysis_plan.md](docs/analysis_plan.md), and the choices behind it are in [docs/decisions.md](docs/decisions.md).
 
 ## Setup
 
@@ -23,4 +23,11 @@ With the two exports and the old app's climb database (`boardlib database kilter
 
 ```bash
 uv run python -m kilter.build
+```
+
+The ability model is slow to fit, so it has its own command. The notebooks read what it saves:
+
+```bash
+uv run python -m kilter.fit             # my log, about 20 minutes
+uv run python -m kilter.fit --recovery  # simulated climbers, about 50 minutes
 ```
