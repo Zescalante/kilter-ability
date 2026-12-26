@@ -14,7 +14,7 @@ OFF_KILTER = (pd.Timestamp("2024-07-01"), pd.Timestamp("2024-12-31"))
 def add_features(days: pd.DataFrame) -> pd.DataFrame:
     """Add model and chart columns to the one-row-per-climb-day table.
 
-    A session is one calendar day. Rest and session position only see logged Kilter climbs.
+    A session is one climbing day. Rest and session position only see logged Kilter climbs.
     """
     days = days.sort_values(["logged_at", "key"], ignore_index=True)
 
@@ -33,7 +33,5 @@ def add_features(days: pd.DataFrame) -> pd.DataFrame:
 
     days["week"] = days["date"].dt.to_period("W").dt.start_time
     days["off_kilter"] = days["date"].between(*OFF_KILTER)
-    # Aurora's times of day are off by an unknown number of hours. Dates and order still hold.
-    days["clock_reliable"] = days["source"] == "boardlib"
     days["in_model"] = (days["date"] >= MODEL_START) & ~days["maybe_friend"]
     return days

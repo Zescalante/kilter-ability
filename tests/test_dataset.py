@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from kilter.build import build
-from kilter.clean import climb_key, combine_logs, to_climb_days
+from kilter.clean import climb_key, combine_logs, fix_aurora_clock, to_climb_days
 from kilter.features import add_features
 from kilter.grades import FONT, V, font_to_num, font_to_v, parse_font
 from kilter.io import load_aurora, load_boardlib, parse_tries
@@ -19,6 +19,7 @@ def log(*rows, **extra):
     df["tries"] = df["tries"].astype("Int64")
     df["own_grade"] = pd.Series(pd.NA, index=df.index, dtype="string")
     df["comment"] = None
+    df["created_at"] = pd.NaT
     return df.assign(**extra)
 
 
@@ -225,13 +226,13 @@ def test_build_from_files(tmp_path):
         json.dumps(
             {
                 "ascents": [
-                    {"climb": "Alpha", "angle": 40, "climbed_at": "2022-01-01 10:00:00", "count": 1,
+                    {"climb": "Alpha", "angle": 40, "climbed_at": "2022-01-01 10:00:00", "created_at": "2022-01-01 15:00:09", "count": 1,
                      "attempts": "3 tries", "grade": "7a", "comment": None},
-                    {"climb": "Beta", "angle": 40, "climbed_at": "2023-01-01 10:00:00", "count": 2,
+                    {"climb": "Beta", "angle": 40, "climbed_at": "2023-01-01 10:00:00", "created_at": "2023-01-01 15:00:09", "count": 2,
                      "grade": "7b", "comment": None},
                 ],
                 "attempts": [
-                    {"climb": "Gamma", "angle": 50, "climbed_at": "2023-01-01 10:10:00", "count": 4,
+                    {"climb": "Gamma", "angle": 50, "climbed_at": "2023-01-01 10:10:00", "created_at": "2023-01-01 15:10:09", "count": 4,
                      "comment": None},
                 ],
             }
@@ -250,31 +251,59 @@ def test_build_from_files(tmp_path):
     days = build(aurora, boardlib).set_index("climb")
     assert days["sent"].to_dict() == {"Alpha": True, "Beta": True, "Gamma": False, "Delta": True}
     assert days["tries"].to_dict() == {"Alpha": 3, "Beta": 2, "Gamma": 4, "Delta": 1}
+    assert days["logged_at"].dt.hour.to_dict() == {
+        "Alpha": 20,
+        "Beta": 20,
+        "Gamma": 20,
+        "Delta": 17,
+    }
     assert days.loc["Alpha", "community_grade"] == "7a+"
     assert days["community_grade"].isna().to_dict() == {
         "Alpha": False, "Beta": True, "Gamma": True, "Delta": False,
     }  # fmt: skip
 
 
-def test_only_the_new_app_has_a_reliable_clock():
-    old = log(("2026-03-13 10:00", "Alpha", 40, True, 1))
+# Aurora's clock
+
+
+def fixed(logged_at, created_at):
+    return fix_aurora_clock(
+        pd.Series(pd.to_datetime([logged_at])), pd.Series(pd.to_datetime([created_at]))
+    )[0]
+
+
+def test_clock_moves_two_offsets_in_summer_and_winter():
+    assert fixed("2023-07-01 11:00", "2023-07-01 15:00:20") == pd.Timestamp("2023-07-01 19:00")
+    assert fixed("2023-01-10 09:00", "2023-01-10 14:00:20") == pd.Timestamp("2023-01-10 19:00")
+
+
+def test_clock_follows_the_recorded_offset_when_travelling():
+    assert fixed("2023-07-01 10:00", "2023-07-01 15:00:20") == pd.Timestamp("2023-07-01 20:00")
+
+
+def test_clock_uses_eastern_time_for_entries_added_later():
+    assert fixed("2023-07-01 11:00", "2023-07-04 02:30") == pd.Timestamp("2023-07-01 19:00")
+    assert fixed("2023-01-10 09:00", None) == pd.Timestamp("2023-01-10 19:00")
+
+
+def test_only_aurora_times_are_corrected():
+    old = log(("2026-01-10 09:00", "Alpha", 40, True, 1))
     new = log(("2026-04-24 18:00", "Beta", 40, True, 1), community_grade="7a")
-    days = add_features(to_climb_days(combine_logs(old, new)))
-    assert days["clock_reliable"].tolist() == [False, True]
+    hours = combine_logs(old, new)["logged_at"].dt.hour
+    assert hours.tolist() == [19, 18]
 
 
-def test_clock_error_that_keeps_the_date_changes_no_factor():
+def test_session_past_midnight_stays_one_session():
     old = log(
-        ("2023-01-01 10:00", "Alpha", 40, False, 2),
-        ("2023-01-01 10:20", "Beta", 40, True, 1),
-        ("2023-01-04 09:00", "Alpha", 40, True, 1),
+        ("2023-01-10 13:50", "Alpha", 40, False, 2),
+        ("2023-01-10 14:10", "Beta", 40, True, 1),
+        ("2023-01-10 14:20", "Alpha", 40, True, 1),
+        ("2023-01-12 09:00", "Beta", 40, True, 1),
     )
-    new = log(
-        ("2023-01-01 10:00", "Alpha", 40, False, 2),
-        ("2023-01-01 10:20", "Beta", 40, True, 1),
-        community_grade=["7a", "7b"],
-    )
-    shifted = [df.assign(logged_at=df["logged_at"] + pd.Timedelta("5h")) for df in (old, new)]
-    before = add_features(to_climb_days(combine_logs(old, new)))
-    after = add_features(to_climb_days(combine_logs(*shifted)))
-    pd.testing.assert_frame_equal(before.drop(columns="logged_at"), after.drop(columns="logged_at"))
+    new = log(("2023-01-10 13:50", "Alpha", 40, False, 2), community_grade="7a")
+    days = add_features(to_climb_days(combine_logs(old, new)))
+    assert days["logged_at"].max() == pd.Timestamp("2023-01-12 19:00")
+    assert days["date"].tolist() == list(pd.to_datetime(["2023-01-10", "2023-01-10", "2023-01-12"]))
+    assert days["tries"].tolist() == [3, 1, 1]
+    assert days["session_position"].tolist() == [1, 2, 1]
+    assert days["days_since_session"][2] == 2
