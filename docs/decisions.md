@@ -16,3 +16,4 @@ One line per decision, newest last. "Proposed" means Claude chose a default that
 | 2026-12-25 | One session is one calendar day | No session crosses midnight in the corrected log | Proposed |
 | 2026-12-26 | Move Aurora's times forward by 8 hours all year | A dated video confirms it in summer. In winter, 10 hours would put ten sessions past an 11 pm closing time and 8 hours puts none | Decided |
 | 2026-12-26 | Every milestone is tested alone and together with the earlier steps | Zach wants each step to keep working when combined | Decided |
+| 2026-12-26 | The exploration compares V6 to V11 climbs only | Nearly every easier climb is sent, so they hide what the factors do | Proposed |
