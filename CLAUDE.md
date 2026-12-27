@@ -35,6 +35,7 @@ This repo is meant to be public. Treat every commit as published.
 ```bash
 uv sync            # install
 uv run python -m kilter.build  # rebuild the tidy dataset
+uv run python -m kilter.fit    # refit the ability model (add --recovery for the test)
 uv run pytest      # tests
 uv run ruff check  # lint
 ```

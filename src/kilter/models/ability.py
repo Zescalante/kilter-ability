@@ -1,1 +1,184 @@
-"""Bayesian ability model in PyMC."""
+"""Bayesian ability model in PyMC.
+
+Every try succeeds with probability logit⁻¹(ability that week − difficulty + other effects).
+A send on try t is t − 1 failures and a success. A day without a send is only failures.
+
+Ability is measured on a reference climb: a 7b at 40°, with 101 to 1,000 ascents, that I had
+never tried before.
+"""
+
+from dataclasses import dataclass
+
+import arviz as az
+import numpy as np
+import pandas as pd
+import pymc as pm
+import pytensor.tensor as pt
+import xarray as xr
+
+from kilter.explore import ASCENT_BINS
+from kilter.grades import FONT
+
+REFERENCE_GRADE = FONT.index("7b")
+REFERENCE_ANGLE = 40
+REFERENCE_ASCENTS = "101-1000"
+UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True)
+class AbilityData:
+    """One entry per climb-day in `rows`, and one per climb and angle in `climbs`."""
+
+    rows: pd.DataFrame
+    climbs: pd.DataFrame
+    weeks: pd.DatetimeIndex
+    angles: list[int]
+
+
+def ability_data(days: pd.DataFrame) -> AbilityData:
+    """Turn the tidy table into what the model needs. Every week is kept, climbed or not."""
+    days = days[days["in_model"]].sort_values("logged_at", ignore_index=True)
+    weeks = pd.date_range(days["week"].min(), days["week"].max(), freq="7D")
+    climb = days.groupby(["key", "angle"], sort=False)
+    angles = sorted(set(days["angle"]))
+    rows = pd.DataFrame(
+        {
+            "sent": days["sent"].astype(int),
+            "failures": days["tries"].astype(int) - days["sent"],
+            "week": weeks.get_indexer(days["week"]),
+            "climb": climb.ngroup(),
+            "angle": days["angle"].map({a: i for i, a in enumerate(angles)}),
+            "sent_before": days["sent_before"].astype(int),
+            "tried_before": ((days["days_tried_before"] > 0) & ~days["sent_before"]).astype(int),
+        }
+    )
+    climbs = climb[["community_num", "ascents"]].last().astype(float).reset_index(drop=True)
+    edges = [0, *ASCENT_BINS.values()]
+    group = pd.cut(climbs["ascents"], edges, labels=list(ASCENT_BINS)).cat.add_categories(UNKNOWN)
+    climbs["ascent_group"] = group.fillna(UNKNOWN)
+    return AbilityData(rows, climbs, weeks, angles)
+
+
+def _with_reference(name: str, dim: str, levels: list, reference, sigma) -> pt.TensorVariable:
+    """One effect per level, measured from a reference level fixed at zero."""
+    others = [i for i, level in enumerate(levels) if level != reference]
+    free = pm.Normal(f"{name}_free", 0, 1, shape=len(others)) * sigma
+    return pm.Deterministic(name, pt.zeros(len(levels))[others].set(free), dims=dim)
+
+
+def ability_model(data: AbilityData, use_ascents: bool = True) -> pm.Model:
+    """`use_ascents=False` treats every grade as equally reliable, to show what that costs."""
+    rows, climbs = data.rows, data.climbs
+    groups = list(climbs["ascent_group"].cat.categories)
+    known = climbs["community_num"].notna().to_numpy()
+    coords = {"week": data.weeks, "angle": data.angles, "ascent_group": groups}
+
+    with pm.Model(coords=coords) as model:
+        # Ability walks from week to week, so empty weeks are bridged with more uncertainty.
+        start = pm.Normal("start", 0, 2)
+        weekly_change = pm.HalfNormal("weekly_change", 0.3)
+        steps = pm.Normal("steps", 0, 1, shape=len(data.weeks) - 1)
+        walk = pt.concatenate([[0.0], pt.cumsum(steps) * weekly_change])
+        ability = pm.Deterministic("ability", start + walk, dims="week")
+
+        # A climb with no grade is assumed to come from the same mix as the ones with a grade.
+        grade_step = pm.LogNormal("grade_step", np.log(0.7), 0.5)
+        grade = pt.as_tensor(climbs["community_num"].fillna(0).to_numpy())
+        if not known.all():
+            seen = climbs["community_num"]
+            missing = pm.Normal("missing_grade", seen.mean(), seen.std(), shape=int((~known).sum()))
+            grade = grade[np.flatnonzero(~known)].set(missing)
+
+        # How far a climb is from its grade. Few opinions make the grade less certain.
+        spread = pm.HalfNormal("climb_spread", 1)
+        variance = pt.full(len(climbs), spread**2)
+        offset = pt.zeros(len(climbs))
+        if use_ascents:
+            few = pm.HalfNormal("few_ascents_spread", 1)
+            unknown_spread = pm.HalfNormal("unknown_spread", 1)
+            counted = climbs["ascents"].notna().to_numpy()
+            per_ascent = 1 / climbs["ascents"].fillna(1).clip(lower=1).to_numpy()
+            extra = pt.switch(counted, few**2 * per_ascent, unknown_spread**2)
+            variance = variance + extra
+            effect = _with_reference(
+                "ascent_effect", "ascent_group", groups, REFERENCE_ASCENTS, 1.0
+            )
+            offset = effect[climbs["ascent_group"].cat.codes.to_numpy()]
+        climb_error = pm.Normal("climb_error", 0, 1, shape=len(climbs)) * pt.sqrt(variance)
+        difficulty = grade_step * (grade - REFERENCE_GRADE) + offset + climb_error
+
+        angle_spread = pm.HalfNormal("angle_spread", 0.5)
+        angle = _with_reference("angle_effect", "angle", data.angles, REFERENCE_ANGLE, angle_spread)
+        sent_before = pm.Normal("sent_before", 0, 1)
+        tried_before = pm.Normal("tried_before", 0, 1)
+
+        logit = (
+            ability[rows["week"].to_numpy()]
+            - difficulty[rows["climb"].to_numpy()]
+            + angle[rows["angle"].to_numpy()]
+            + sent_before * rows["sent_before"].to_numpy()
+            + tried_before * rows["tried_before"].to_numpy()
+        )
+        log_chance = -rows["sent"].to_numpy() * pt.softplus(-logit)
+        log_failures = -rows["failures"].to_numpy() * pt.softplus(logit)
+        pm.Potential("tries", (log_chance + log_failures).sum())
+        pm.Deterministic("ability_grade", REFERENCE_GRADE + ability / grade_step, dims="week")
+    return model
+
+
+def fit_ability(
+    model: pm.Model,
+    draws: int = 1000,
+    tune: int = 1000,
+    chains: int = 4,
+    seed: int = 0,
+    target_accept: float = 0.97,
+    **kwargs,
+) -> xr.DataTree:
+    with model:
+        return pm.sample(
+            draws,
+            tune=tune,
+            chains=chains,
+            random_seed=seed,
+            nuts_sampler="nutpie",
+            target_accept=target_accept,
+            **kwargs,
+        )
+
+
+def sampling_problems(fit: xr.DataTree) -> dict[str, float]:
+    """The three checks to pass before reading a fit: R-hat, sample size and divergences."""
+    summary = az.summary(fit, round_to="none")
+    return {
+        "worst_rhat": float(summary["r_hat"].astype(float).max()),
+        "smallest_ess": float(summary[["ess_bulk", "ess_tail"]].astype(float).min().min()),
+        "divergences": int(fit["sample_stats"]["diverging"].sum()),
+    }
+
+
+def compare_periods(
+    fit: xr.Dataset, periods: dict[str, tuple[str, str]], reference: str
+) -> pd.DataFrame:
+    """Average ability in grades for each period, and its change from the reference period.
+
+    A period is (first day, day after the last). `chance_lower` is the probability that ability
+    was lower than in the reference period.
+    """
+    weeks = fit["week"].to_index()
+    draws = fit["ability_grade"].stack(draw_id=("chain", "draw")).transpose("week", "draw_id")
+    means = {
+        name: draws.to_numpy()[(weeks >= start) & (weeks < end)].mean(axis=0)
+        for name, (start, end) in periods.items()
+    }
+    table = {}
+    for name, mean in means.items():
+        change = mean - means[reference]
+        low, high = np.percentile(mean, [2.5, 97.5])
+        change_low, change_high = np.percentile(change, [2.5, 97.5])
+        table[name] = {
+            "ability": mean.mean(), "low": low, "high": high,
+            "change": change.mean(), "change_low": change_low, "change_high": change_high,
+            "chance_lower": (change < 0).mean() if name != reference else np.nan,
+        }  # fmt: skip
+    return pd.DataFrame(table).T.rename_axis("period")
