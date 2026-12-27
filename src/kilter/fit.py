@@ -2,16 +2,27 @@
 
 uv run python -m kilter.fit             # my log, under each set of assumptions (about 20 minutes)
 uv run python -m kilter.fit --recovery  # simulated climbers with known ability (about 50 minutes)
+uv run python -m kilter.fit --factors   # rest and session position, all checks (about TIME)
 """
 
 import argparse
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import xarray as xr
 
-from kilter.models.ability import ability_data, ability_model, fit_ability, sampling_problems
-from kilter.simulate import SHAPES, recovery, simulate_climber
+from kilter.evaluate import HOLDOUT_START
+from kilter.models.ability import (
+    REFERENCE_GRADE,
+    SEND_FACTORS,
+    ability_data,
+    ability_model,
+    fit_ability,
+    predictive_scores,
+    sampling_problems,
+)
+from kilter.simulate import FACTOR_TRUTH, SHAPES, recovery, simulate_climber
 
 PROCESSED = Path("data/processed")
 
@@ -19,7 +30,8 @@ PROCESSED = Path("data/processed")
 SMALL = [
     "ability", "ability_grade", "weekly_change", "grade_step", "climb_spread",
     "few_ascents_spread", "unknown_spread", "ascent_effect", "angle_effect", "angle_spread",
-    "sent_before", "tried_before",
+    "sent_before", "tried_before", "session_spread", "rest_effect", "rest_spread",
+    "position_effect", "position_spread",
 ]  # fmt: skip
 
 
@@ -67,15 +79,94 @@ def fit_simulated(seeds: range, out: Path, **kwargs) -> pd.DataFrame:
     return pd.DataFrame(results)
 
 
+def factor_variants(days: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """The factor fit on the whole log, and on parts where a pattern would be harder to fake."""
+    climbs = days.groupby("date")["key"].transform("size")
+    return {
+        "all climbs": days,
+        "V6 and up": days[days["community_num"] >= REFERENCE_GRADE - 2],
+        "first time on each climb": days[days["days_tried_before"] == 0],
+        "sessions of 13 or more climbs": days[climbs >= 13],
+    }
+
+
+def fit_factors(days: pd.DataFrame, out: Path, **kwargs) -> pd.DataFrame:
+    """Fit all three send factors to each variant, and return the sampler checks."""
+    checks = {}
+    for name, rows in factor_variants(days).items():
+        model = ability_model(ability_data(rows), factors=SEND_FACTORS, good_days=True)
+        fit = fit_ability(model, **kwargs)
+        checks[name] = {"climb_days": len(rows)} | sampling_problems(fit)
+        save(fit, out / f"factors_{name.replace(' ', '_')}.nc")
+        print(name, checks[name], flush=True)
+    return pd.DataFrame(checks).T.rename_axis("fit").reset_index()
+
+
+def recover_factors(out: Path, seeds: range, weeks: int = 227, **kwargs) -> pd.DataFrame:
+    """Fit simulated climbers whose rest and position effects are known."""
+    results = []
+    for shape in SHAPES:
+        for seed in seeds:
+            days, ability = simulate_climber(shape, weeks=weeks, truth=FACTOR_TRUTH, seed=seed)
+            model = ability_model(ability_data(days), factors=SEND_FACTORS, good_days=True)
+            fit = fit_ability(model, **kwargs)
+            save(fit, out / f"simulated_factors_{shape.replace(' ', '_')}_{seed}.nc")
+            scores = recovery(fit, ability, FACTOR_TRUTH) | sampling_problems(fit)
+            results.append({"shape": shape, "seed": seed} | scores)
+            print(results[-1], flush=True)
+    return pd.DataFrame(results)
+
+
+def cross_validate_factors(
+    days: pd.DataFrame,
+    factors: tuple[str, ...] = SEND_FACTORS,
+    folds: int = 5,
+    seed: int = 0,
+    **kwargs,
+) -> pd.DataFrame:
+    """Score climbs in sessions the model hasn't seen, with and without each factor.
+
+    Whole sessions are left out at random. The final three months stay out of it, because they
+    are kept for the evaluation. Returns one row per climb-day and one column per model.
+    """
+    days = days[days["date"] < HOLDOUT_START]
+    data = ability_data(days)
+    session = data.rows["session"].to_numpy()
+    order = np.random.default_rng(seed).permutation(session.max() + 1)
+    fold = (order % folds)[session]
+    models = {"no factors": ()} | {
+        f"without {f}": tuple(x for x in factors if x != f) for f in factors
+    }
+    models["all factors"] = factors
+    scores = pd.DataFrame({"session": session, "fold": fold})
+    for name, included in models.items():
+        for k in range(folds):
+            held_out = fold == k
+            model = ability_model(data, factors=included, good_days=True, held_out=held_out)
+            fit = fit_ability(model, **kwargs)
+            scores.loc[held_out, name] = predictive_scores(fit["posterior"])
+        print(name, round(scores[name].mean(), 4), flush=True)
+    return scores
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--recovery", action="store_true", help="fit simulated climbers instead")
+    parser.add_argument("--factors", action="store_true", help="fit and check the send factors")
     args = parser.parse_args()
+    days = pd.read_parquet(PROCESSED / "climb_days.parquet")
     if args.recovery:
         table = fit_simulated(range(1, 3), PROCESSED, draws=3000, tune=1500, progressbar=False)
         table.to_parquet(PROCESSED / "recovery.parquet", index=False)
+    elif args.factors:
+        quiet = {"progressbar": False}
+        table = recover_factors(PROCESSED, range(1, 3), draws=3000, tune=1500, **quiet)
+        table.to_parquet(PROCESSED / "factor_recovery.parquet", index=False)
+        table = fit_factors(days, PROCESSED, draws=5000, tune=2000, **quiet)
+        table.to_parquet(PROCESSED / "factor_checks.parquet", index=False)
+        table = cross_validate_factors(days, draws=750, tune=1000, **quiet)
+        table.to_parquet(PROCESSED / "factor_scores.parquet", index=False)
     else:
-        days = pd.read_parquet(PROCESSED / "climb_days.parquet")
         table = fit_log(days, PROCESSED, draws=4000, tune=2000, progressbar=False)
         table.to_parquet(PROCESSED / "ability_checks.parquet", index=False)
 

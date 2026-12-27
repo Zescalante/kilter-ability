@@ -4,7 +4,8 @@ Every try succeeds with probability logit⁻¹(ability that week − difficulty 
 A send on try t is t − 1 failures and a success. A day without a send is only failures.
 
 Ability is measured on a reference climb: a 7b at 40°, with 101 to 1,000 ascents, that I had
-never tried before.
+never tried before. With the rest and position factors, it is also my fourth to sixth climb of
+a session after one full day off.
 """
 
 from dataclasses import dataclass
@@ -15,14 +16,18 @@ import pandas as pd
 import pymc as pm
 import pytensor.tensor as pt
 import xarray as xr
+from scipy.special import logsumexp
 
-from kilter.explore import ASCENT_BINS
+from kilter.explore import ASCENT_BINS, POSITION_BINS, REST_BINS
 from kilter.grades import FONT
 
 REFERENCE_GRADE = FONT.index("7b")
 REFERENCE_ANGLE = 40
 REFERENCE_ASCENTS = "101-1000"
+REFERENCE_REST = "2"  # days since the last session, so one day off in between
+REFERENCE_POSITION = "4-6"
 UNKNOWN = "unknown"
+SEND_FACTORS = ("angle", "rest", "position")
 
 
 @dataclass(frozen=True)
@@ -33,6 +38,10 @@ class AbilityData:
     climbs: pd.DataFrame
     weeks: pd.DatetimeIndex
     angles: list[int]
+
+
+def _bin_codes(values: pd.Series, bins: dict[str, float]) -> np.ndarray:
+    return pd.cut(values.astype(float), [0, *bins.values()], labels=list(bins)).cat.codes
 
 
 def ability_data(days: pd.DataFrame) -> AbilityData:
@@ -48,6 +57,10 @@ def ability_data(days: pd.DataFrame) -> AbilityData:
             "week": weeks.get_indexer(days["week"]),
             "climb": climb.ngroup(),
             "angle": days["angle"].map({a: i for i, a in enumerate(angles)}),
+            "session": days.groupby("date").ngroup(),
+            # The first session has nothing before it, which counts as a long rest.
+            "rest": _bin_codes(days["days_since_session"].fillna(999), REST_BINS),
+            "position": _bin_codes(days["session_position"], POSITION_BINS),
             "sent_before": days["sent_before"].astype(int),
             "tried_before": ((days["days_tried_before"] > 0) & ~days["sent_before"]).astype(int),
         }
@@ -66,12 +79,31 @@ def _with_reference(name: str, dim: str, levels: list, reference, sigma) -> pt.T
     return pm.Deterministic(name, pt.zeros(len(levels))[others].set(free), dims=dim)
 
 
-def ability_model(data: AbilityData, use_ascents: bool = True) -> pm.Model:
-    """`use_ascents=False` treats every grade as equally reliable, to show what that costs."""
+def ability_model(
+    data: AbilityData,
+    use_ascents: bool = True,
+    factors: tuple[str, ...] = ("angle",),
+    good_days: bool = False,
+    held_out: np.ndarray | None = None,
+) -> pm.Model:
+    """The ability model, with optional parts.
+
+    `use_ascents=False` treats every grade as equally reliable, to show what that costs.
+    `factors` picks from SEND_FACTORS. `good_days` lets whole sessions go better or worse than
+    ability suggests. Rest needs it: all climbs in a session share the same rest, so without it
+    one good day would count as many separate pieces of evidence.
+    `held_out` marks climb-days to predict instead of fit. Their log scores are saved.
+    """
     rows, climbs = data.rows, data.climbs
     groups = list(climbs["ascent_group"].cat.categories)
     known = climbs["community_num"].notna().to_numpy()
-    coords = {"week": data.weeks, "angle": data.angles, "ascent_group": groups}
+    levels = {
+        "angle": (data.angles, REFERENCE_ANGLE),
+        "rest": (list(REST_BINS), REFERENCE_REST),
+        "position": (list(POSITION_BINS), REFERENCE_POSITION),
+    }
+    coords = {"week": data.weeks, "ascent_group": groups}
+    coords |= {factor: levels[factor][0] for factor in factors}
 
     with pm.Model(coords=coords) as model:
         # Ability walks from week to week, so empty weeks are bridged with more uncertainty.
@@ -107,21 +139,31 @@ def ability_model(data: AbilityData, use_ascents: bool = True) -> pm.Model:
         climb_error = pm.Normal("climb_error", 0, 1, shape=len(climbs)) * pt.sqrt(variance)
         difficulty = grade_step * (grade - REFERENCE_GRADE) + offset + climb_error
 
-        angle_spread = pm.HalfNormal("angle_spread", 0.5)
-        angle = _with_reference("angle_effect", "angle", data.angles, REFERENCE_ANGLE, angle_spread)
         sent_before = pm.Normal("sent_before", 0, 1)
         tried_before = pm.Normal("tried_before", 0, 1)
 
         logit = (
             ability[rows["week"].to_numpy()]
             - difficulty[rows["climb"].to_numpy()]
-            + angle[rows["angle"].to_numpy()]
             + sent_before * rows["sent_before"].to_numpy()
             + tried_before * rows["tried_before"].to_numpy()
         )
+        for factor in factors:
+            effect_spread = pm.HalfNormal(f"{factor}_spread", 0.5)
+            effect = _with_reference(f"{factor}_effect", factor, *levels[factor], effect_spread)
+            logit = logit + effect[rows[factor].to_numpy()]
+        if good_days:
+            session_spread = pm.HalfNormal("session_spread", 0.5)
+            session = pm.Normal("session", 0, 1, shape=int(rows["session"].max()) + 1)
+            logit = logit + session_spread * session[rows["session"].to_numpy()]
+
         log_chance = -rows["sent"].to_numpy() * pt.softplus(-logit)
         log_failures = -rows["failures"].to_numpy() * pt.softplus(logit)
-        pm.Potential("tries", (log_chance + log_failures).sum())
+        log_score = log_chance + log_failures
+        if held_out is not None:
+            pm.Deterministic("held_out_score", log_score[np.flatnonzero(held_out)])
+            log_score = log_score[np.flatnonzero(~held_out)]
+        pm.Potential("tries", log_score.sum())
         pm.Deterministic("ability_grade", REFERENCE_GRADE + ability / grade_step, dims="week")
     return model
 
@@ -182,3 +224,22 @@ def compare_periods(
             "chance_lower": (change < 0).mean() if name != reference else np.nan,
         }  # fmt: skip
     return pd.DataFrame(table).T.rename_axis("period")
+
+
+def effect_table(fit: xr.Dataset, factor: str) -> pd.DataFrame:
+    """Each level's effect in percentage points, on a try with a 50% chance at the reference."""
+    chance = 100 / (1 + np.exp(-fit[f"{factor}_effect"]))
+    low, median, high = (chance - 50).quantile([0.025, 0.5, 0.975], ("chain", "draw")).to_numpy()
+    effect = fit[f"{factor}_effect"]
+    better = (effect > 0).mean(("chain", "draw")).where((effect != 0).any(("chain", "draw")))
+    index = pd.Index(fit[factor].to_numpy(), name=factor)
+    return pd.DataFrame(
+        {"low": low, "points": median, "high": high, "chance_better": better.to_numpy()},
+        index=index,
+    )
+
+
+def predictive_scores(fit: xr.Dataset) -> np.ndarray:
+    """Log score of each held-out climb-day, averaging the predicted chance over all draws."""
+    draws = fit["held_out_score"].stack(draw_id=("chain", "draw")).transpose(..., "draw_id")
+    return logsumexp(draws.to_numpy(), axis=1) - np.log(draws.sizes["draw_id"])
