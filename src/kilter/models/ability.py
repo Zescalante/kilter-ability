@@ -4,8 +4,8 @@ Every try succeeds with probability logit⁻¹(ability that week − difficulty 
 A send on try t is t − 1 failures and a success. A day without a send is only failures.
 
 Ability is measured on a reference climb: a 7b at 40°, with 101 to 1,000 ascents, that I had
-never tried before. With the rest and position factors, it is also my fourth to sixth climb of
-a session after one full day off.
+never tried before. Rest and session position are averaged over my climbs, not fixed at
+one level, so ability is for a typical moment in a typical session.
 """
 
 from dataclasses import dataclass
@@ -79,6 +79,21 @@ def _with_reference(name: str, dim: str, levels: list, reference, sigma) -> pt.T
     return pm.Deterministic(name, pt.zeros(len(levels))[others].set(free), dims=dim)
 
 
+def _around_average(
+    name: str, dim: str, levels: list, reference, sigma, codes: np.ndarray
+) -> pt.TensorVariable:
+    """One effect per level, centered so that it averages zero over all climb-days.
+
+    Centering matters for ability. If effects were instead pulled toward a reference level at
+    zero, any error in that one level would shift every week's ability. The saved effects are
+    still differences from the reference level, which are easier to read.
+    """
+    free = pm.Normal(f"{name}_free", 0, 1, shape=len(levels)) * sigma
+    pm.Deterministic(name, free - free[levels.index(reference)], dims=dim)
+    share = np.bincount(codes, minlength=len(levels)) / len(codes)
+    return free - pt.dot(share, free)
+
+
 def ability_model(
     data: AbilityData,
     use_ascents: bool = True,
@@ -150,8 +165,13 @@ def ability_model(
         )
         for factor in factors:
             effect_spread = pm.HalfNormal(f"{factor}_spread", 0.5)
-            effect = _with_reference(f"{factor}_effect", factor, *levels[factor], effect_spread)
-            logit = logit + effect[rows[factor].to_numpy()]
+            args = (f"{factor}_effect", factor, *levels[factor], effect_spread)
+            codes = rows[factor].to_numpy()
+            if factor == "angle":
+                effect = _with_reference(*args)
+            else:
+                effect = _around_average(*args, codes)
+            logit = logit + effect[codes]
         if good_days:
             session_spread = pm.HalfNormal("session_spread", 0.5)
             session = pm.Normal("session", 0, 1, shape=int(rows["session"].max()) + 1)

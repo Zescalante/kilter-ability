@@ -25,3 +25,7 @@ One line per decision, newest last. "Proposed" means Claude chose a default that
 | 2026-12-26 | Give each group of ascent counts its own offset, not only the rare climbs | Popular climbs are easier than their grade, and I climbed more of them early on | Proposed |
 | 2026-12-26 | Keep climbs with no grade in the model, with the grade unknown | Dropping them makes the 2026 fall larger, at 1.1 grades instead of 0.85 | Proposed |
 | 2026-12-26 | Show ability as the grade with a 50% chance on each try | It reads on the same scale as the climbs | Proposed |
+| 2026-12-27 | Rest days and session position enter in bins, partially pooled | No shape is assumed, and rare levels are pulled toward the average | Proposed |
+| 2026-12-27 | Whole sessions can go better or worse than expected | All climbs in a session share the same rest, so treating them as separate would overstate what we know about it | Proposed |
+| 2026-12-27 | With these factors, ability is for an average rest and session position | Fixing it at one level made simulated ability curves too low, because errors in that level moved the whole curve | Proposed |
+| 2026-12-27 | Compare the factors on hidden sessions from before the holdout | The last three months stay unused until the evaluation | Proposed |

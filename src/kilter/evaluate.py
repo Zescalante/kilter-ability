@@ -57,11 +57,34 @@ def loss_difference(
 ) -> dict[str, float]:
     """Mean log loss minus the reference's, with a 95% interval from resampling sessions."""
     gap = log_losses(outcome, chance) - log_losses(outcome, reference)
+    return session_interval(gap, session, n_boot, seed)
+
+
+def session_interval(
+    gap: np.ndarray, session: np.ndarray, n_boot: int = 2000, seed: int = 0
+) -> dict[str, float]:
+    """Mean of a per-climb gap, with a 95% interval from resampling whole sessions."""
     totals = pd.Series(gap).groupby(np.asarray(session)).agg(["sum", "size"]).to_numpy()
     pick = np.random.default_rng(seed).integers(len(totals), size=(n_boot, len(totals)))
     sums = totals[pick].sum(axis=1)
     low, high = np.percentile(sums[:, 0] / sums[:, 1], [2.5, 97.5])
     return {"difference": float(gap.mean()), "low": float(low), "high": float(high)}
+
+
+def compare_scores(scores: pd.DataFrame, reference: str) -> pd.DataFrame:
+    """Total log score of each model against a reference one. Above zero predicts better.
+
+    `scores` has a session column, a fold column, and one column of log scores per model.
+    """
+    models = scores.columns.drop(["session", "fold"])
+    table = {}
+    for name in models:
+        gap = (scores[name] - scores[reference]).to_numpy()
+        interval = session_interval(gap, scores["session"].to_numpy())
+        table[name] = {"mean_score": scores[name].mean()} | {
+            f"total_{k}": v * len(gap) for k, v in interval.items()
+        }
+    return pd.DataFrame(table).T.rename_axis("model")
 
 
 def calibration(outcome: np.ndarray, chance: np.ndarray, bins: int = 5) -> pd.DataFrame:

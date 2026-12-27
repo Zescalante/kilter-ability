@@ -152,6 +152,15 @@ def simulate_climber(
     return add_features(days), pd.Series(ability, index=index, name="ability")
 
 
+def typical_ability(ability: pd.Series, days: pd.DataFrame, truth: Truth) -> pd.Series:
+    """True ability at the average rest and session position, which is what the model estimates."""
+    rest = days["days_since_session"].fillna(999).astype(int)
+    shift = rest.map(lambda r: truth.rest_effect.get(_level(r, REST_BINS), 0)).mean()
+    position = days["session_position"]
+    shift += position.map(lambda p: truth.position_effect.get(_level(p, POSITION_BINS), 0)).mean()
+    return ability + shift
+
+
 def recovery(fit: xr.DataTree, ability: pd.Series, truth: Truth | None = None) -> dict[str, float]:
     """How well a fit recovers the ability it was simulated from, and the effects around it."""
     truth = truth or Truth()

@@ -8,7 +8,7 @@ import pymc as pm
 import pytest
 import xarray as xr
 
-from kilter.evaluate import HOLDOUT_START
+from kilter.evaluate import HOLDOUT_START, compare_scores
 from kilter.features import MODEL_START
 from kilter.fit import cross_validate_factors, fit_log, variants
 from kilter.models.ability import (
@@ -26,8 +26,16 @@ from kilter.models.ability import (
     fit_ability,
     predictive_scores,
 )
-from kilter.plots import plot_ability, plot_recovery
-from kilter.simulate import FACTOR_TRUTH, SHAPES, Truth, ability_curve, recovery, simulate_climber
+from kilter.plots import plot_ability, plot_effects, plot_recovery
+from kilter.simulate import (
+    FACTOR_TRUTH,
+    SHAPES,
+    Truth,
+    ability_curve,
+    recovery,
+    simulate_climber,
+    typical_ability,
+)
 
 
 @pytest.fixture(scope="module")
@@ -144,13 +152,13 @@ def test_factor_effects_shift_the_logit_by_level(climber):
     model = ability_model(data, use_ascents=False, factors=SEND_FACTORS, good_days=True)
     settings = {v.name: np.zeros(v.shape.eval()) for v in model.free_RVs} | {"grade_step": 1.0}
     base = pm.do(model, settings)
-    # Seven levels less the reference. The third free position effect is climbs 10 to 12.
-    bump = settings | {"position_spread": 1.0, "position_effect_free": np.eye(6)[2]}
+    # Only climbs 10 to 12 get an effect, and it averages zero over the log.
+    bump = settings | {"position_spread": 1.0, "position_effect_free": np.eye(7)[3]}
     changed = pm.do(model, bump)
     assert changed["position_effect"].eval().tolist() == [0, 0, 0, 1, 0, 0, 0]
     rows, grade = data.rows, data.climbs["community_num"].to_numpy() - REFERENCE_GRADE
     late = climber[0].sort_values("logged_at")["session_position"].between(10, 12).to_numpy()
-    logit = -grade[rows["climb"]] + late
+    logit = -grade[rows["climb"]] + late - late.mean()
     expected = -np.logaddexp(0, -logit) * rows["sent"] - np.logaddexp(0, logit) * rows["failures"]
     assert changed["tries"].eval() == pytest.approx(expected.sum())
     assert changed["tries"].eval() != pytest.approx(base["tries"].eval())
@@ -190,6 +198,13 @@ def test_simulated_factors_change_the_log_and_are_measured_from_the_reference():
         )
         assert (table["low"] <= table["high"]).all()
     assert effect_table(fit, "position").loc["16-20", "high"] < 0
+    assert plot_effects({"Position": effect_table(fit, "position")}, "Test").axes
+
+
+def test_typical_ability_averages_the_true_factor_effects():
+    days = pd.DataFrame({"days_since_session": [pd.NA, 1], "session_position": [2, 21]})
+    ability = typical_ability(pd.Series([1.0]), days.astype("Int64"), FACTOR_TRUTH)
+    assert ability[0] == pytest.approx(1 + (-0.4 - 0.3) / 2 + (0 - 0.8) / 2)
 
 
 def test_cross_validation_leaves_whole_sessions_out(climber):
@@ -201,3 +216,12 @@ def test_cross_validation_leaves_whole_sessions_out(climber):
     assert len(scores) == len(days)
     assert scores.groupby("session")["fold"].nunique().eq(1).all()
     assert (scores.drop(columns=["session", "fold"]) < 0).all().all()
+    table = compare_scores(scores, "all factors")
+    assert table.loc["all factors", "total_difference"] == 0
+
+
+def test_compare_scores_is_positive_for_the_better_model():
+    scores = pd.DataFrame({"session": [0, 0, 1, 2], "fold": 0, "good": -0.5, "bad": -0.7})
+    table = compare_scores(scores, "bad")
+    assert table.loc["good", "total_difference"] == pytest.approx(0.8)
+    assert table.loc["good", "total_low"] > 0

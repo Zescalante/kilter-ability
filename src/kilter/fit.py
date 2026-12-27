@@ -2,7 +2,7 @@
 
 uv run python -m kilter.fit             # my log, under each set of assumptions (about 20 minutes)
 uv run python -m kilter.fit --recovery  # simulated climbers with known ability (about 50 minutes)
-uv run python -m kilter.fit --factors   # rest and session position, all checks (about TIME)
+uv run python -m kilter.fit --factors   # rest and session position, all checks (about 2 hours)
 """
 
 import argparse
@@ -22,7 +22,7 @@ from kilter.models.ability import (
     predictive_scores,
     sampling_problems,
 )
-from kilter.simulate import FACTOR_TRUTH, SHAPES, recovery, simulate_climber
+from kilter.simulate import FACTOR_TRUTH, SHAPES, recovery, simulate_climber, typical_ability
 
 PROCESSED = Path("data/processed")
 
@@ -81,6 +81,7 @@ def fit_simulated(seeds: range, out: Path, **kwargs) -> pd.DataFrame:
 
 def factor_variants(days: pd.DataFrame) -> dict[str, pd.DataFrame]:
     """The factor fit on the whole log, and on parts where a pattern would be harder to fake."""
+    days = days[days["in_model"]]
     climbs = days.groupby("date")["key"].transform("size")
     return {
         "all climbs": days,
@@ -111,6 +112,7 @@ def recover_factors(out: Path, seeds: range, weeks: int = 227, **kwargs) -> pd.D
             model = ability_model(ability_data(days), factors=SEND_FACTORS, good_days=True)
             fit = fit_ability(model, **kwargs)
             save(fit, out / f"simulated_factors_{shape.replace(' ', '_')}_{seed}.nc")
+            ability = typical_ability(ability, days, FACTOR_TRUTH)
             scores = recovery(fit, ability, FACTOR_TRUTH) | sampling_problems(fit)
             results.append({"shape": shape, "seed": seed} | scores)
             print(results[-1], flush=True)
@@ -160,7 +162,7 @@ def main() -> None:
         table.to_parquet(PROCESSED / "recovery.parquet", index=False)
     elif args.factors:
         quiet = {"progressbar": False}
-        table = recover_factors(PROCESSED, range(1, 3), draws=3000, tune=1500, **quiet)
+        table = recover_factors(PROCESSED, range(1, 5), draws=2000, tune=1500, **quiet)
         table.to_parquet(PROCESSED / "factor_recovery.parquet", index=False)
         table = fit_factors(days, PROCESSED, draws=5000, tune=2000, **quiet)
         table.to_parquet(PROCESSED / "factor_checks.parquet", index=False)
