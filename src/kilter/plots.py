@@ -284,3 +284,24 @@ def plot_recovery(examples: dict[str, tuple]) -> Figure:
         fig.tight_layout(rect=(0, 0, 1, 0.86))
     plt.close(fig)
     return fig
+
+
+def plot_effects(tables: dict[str, pd.DataFrame], headline: str) -> Figure:
+    """Effect of each factor in percentage points. Keys are panel titles."""
+    with plt.rc_context(STYLE):
+        fig, axes = plt.subplots(1, len(tables), figsize=(12, 4.6), sharey=True, squeeze=False)
+        for ax, (title, table) in zip(axes[0], tables.items(), strict=True):
+            labels = table.index.astype(str).tolist()
+            _points(ax, labels, table["points"], table["low"], table["high"])
+            ax.axhline(0, color=MUTED, lw=1.5, ls=(0, (6, 4)), zorder=1)
+            ax.set_title(title, loc="left", fontsize=11)
+        axes[0, 0].set_ylabel("Change in chance per try (points)")
+        _headline(
+            fig,
+            headline,
+            "Change on a try I would otherwise have a 50% chance on, with 95% intervals. "
+            "The level at zero is the comparison.",
+        )
+        fig.tight_layout(rect=(0, 0, 1, 0.86), w_pad=2)
+    plt.close(fig)
+    return fig

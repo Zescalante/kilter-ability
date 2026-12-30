@@ -128,6 +128,17 @@ Rest is well spread: gaps of one, two and three days are all common, and longer 
 
 Report each effect as a change in send probability for a typical climb, with its uncertainty. These are associations. I choose when to rest and what to try, so they don't show what would happen if I changed my habits.
 
+Each factor enters in bins and is partially pooled. Whole sessions can also go better or worse than expected, because every climb in a session shares the same rest. Ability is then for an average rest and session position.
+
+Results are in `notebooks/04_send_factors.ipynb`, in percentage points on a try with a 50% chance.
+
+- **Session position:** about 10 points better in the first three climbs than in the fourth to sixth, and 13 to 14 points worse from the 13th on. This holds on V6 and up, on first encounters and on long sessions.
+- **Rest days:** no visible difference. Effects above about 6 points are unlikely.
+- **Wall angle:** possibly a few points worse from 45° up than at 40°, but every interval includes zero.
+- **Prediction:** on hidden sessions from before the holdout, only session position helps. Angle and rest don't.
+- **Recovery test:** on 12 simulated climbers, ability is inside the 95% band in 97% of weeks, and 232 of 252 known effects are inside their intervals. Effects on rare levels are pulled toward zero.
+- **The 2026 fall is smaller** in this version: about 0.55 of a Font grade (95% interval 0.1 to 1.0), instead of 0.85.
+
 ### 5. Extensions
 Model which grades I choose to try, so selection is handled directly. Then change points and seasonality.
 
@@ -145,6 +156,7 @@ Model which grades I choose to try, so selection is handled directly. Then chang
 - Tries were recorded in three different ways over the years. The new app's export adds failed tries before a same-day send to that send and drops any after it, which matches the rule used for Aurora.
 - The community grade is probably today's consensus, not the grade when I climbed the problem.
 - Some entries are probably friends' sends.
+- I mostly climb on the 8 x 12 board and sometimes on a larger one, and the log doesn't say which. Climbs too wide for the 8 x 12 mark 15 days in the model period on the larger board, and those days have much higher grades. A trial fit with an effect for those days left the 2026 fall unchanged, at 0.54 of a grade, so board size isn't in the model. Days on the larger board with only climbs that fit both can't be seen.
 - Climbs are identified by name and angle only, so different problems with the same name are treated as one.
 - Aurora's times of day are corrected, not original. Winter times could still be off by about an hour, so time of day is only approximate before March 2026.
 - Session position assumes climbs were logged as they happened. No session of five or more climbs looks entered in one go: the typical gap between entries is at least about two minutes in every one. A few may still have been logged afterwards.
