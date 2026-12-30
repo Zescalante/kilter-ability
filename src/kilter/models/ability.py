@@ -46,7 +46,7 @@ def _bin_codes(values: pd.Series, bins: dict[str, float]) -> np.ndarray:
 
 def ability_data(days: pd.DataFrame) -> AbilityData:
     """Turn the tidy table into what the model needs. Every week is kept, climbed or not."""
-    days = days[days["in_model"]].sort_values("logged_at", ignore_index=True)
+    days = days[days["in_model"]].sort_values("logged_at", ignore_index=True, kind="stable")
     weeks = pd.date_range(days["week"].min(), days["week"].max(), freq="7D")
     climb = days.groupby(["key", "angle"], sort=False)
     angles = sorted(set(days["angle"]))
@@ -100,6 +100,7 @@ def ability_model(
     factors: tuple[str, ...] = ("angle",),
     good_days: bool = False,
     held_out: np.ndarray | None = None,
+    save_logit: np.ndarray | None = None,
 ) -> pm.Model:
     """The ability model, with optional parts.
 
@@ -108,6 +109,7 @@ def ability_model(
     ability suggests. Rest needs it: all climbs in a session share the same rest, so without it
     one good day would count as many separate pieces of evidence.
     `held_out` marks climb-days to predict instead of fit. Their log scores are saved.
+    `save_logit` marks climb-days whose logit per try is saved, for predictions.
     """
     rows, climbs = data.rows, data.climbs
     groups = list(climbs["ascent_group"].cat.categories)
@@ -177,6 +179,8 @@ def ability_model(
             session = pm.Normal("session", 0, 1, shape=int(rows["session"].max()) + 1)
             logit = logit + session_spread * session[rows["session"].to_numpy()]
 
+        if save_logit is not None:
+            pm.Deterministic("logit", logit[np.flatnonzero(save_logit)])
         log_chance = -rows["sent"].to_numpy() * pt.softplus(-logit)
         log_failures = -rows["failures"].to_numpy() * pt.softplus(logit)
         log_score = log_chance + log_failures
@@ -209,9 +213,13 @@ def fit_ability(
         )
 
 
-def sampling_problems(fit: xr.DataTree) -> dict[str, float]:
-    """The three checks to pass before reading a fit: R-hat, sample size and divergences."""
-    summary = az.summary(fit, round_to="none")
+def sampling_problems(fit: xr.DataTree, skip: tuple[str, ...] = ()) -> dict[str, float]:
+    """The three checks to pass before reading a fit: R-hat, sample size and divergences.
+
+    `skip` leaves out large per-climb variables, which take a long time to summarize.
+    """
+    names = [name for name in fit["posterior"].data_vars if name not in skip]
+    summary = az.summary(fit, var_names=names, round_to="none")
     return {
         "worst_rhat": float(summary["r_hat"].astype(float).max()),
         "smallest_ess": float(summary[["ess_bulk", "ess_tail"]].astype(float).min().min()),

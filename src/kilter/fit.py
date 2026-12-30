@@ -3,6 +3,7 @@
 uv run python -m kilter.fit             # my log, under each set of assumptions (about 20 minutes)
 uv run python -m kilter.fit --recovery  # simulated climbers with known ability (about 50 minutes)
 uv run python -m kilter.fit --factors   # rest and session position, all checks (about 2 hours)
+uv run python -m kilter.fit --evaluate  # forecasts to compare with the baselines (about 1.5 hours)
 """
 
 import argparse
@@ -22,6 +23,7 @@ from kilter.models.ability import (
     predictive_scores,
     sampling_problems,
 )
+from kilter.predict import forecast_ability, next_climb_ability, replicate_by_grade
 from kilter.simulate import FACTOR_TRUTH, SHAPES, recovery, simulate_climber, typical_ability
 
 PROCESSED = Path("data/processed")
@@ -151,15 +153,43 @@ def cross_validate_factors(
     return scores
 
 
+def forecast_windows(days: pd.DataFrame, first: str = "2023-09-16") -> list[tuple]:
+    """Three-month windows with any climbing, ending with the holdout."""
+    starts = pd.date_range(first, HOLDOUT_START, freq=pd.DateOffset(months=3))
+    windows = [(start, start + pd.DateOffset(months=3)) for start in starts]
+    windows[-1] = (HOLDOUT_START, days["date"].max() + pd.Timedelta(days=1))
+    return [w for w in windows if days["date"].between(*w, inclusive="left").any()]
+
+
+def evaluate(days: pd.DataFrame, out: Path) -> None:
+    """Predict every window three months ahead, and the last three climb by climb."""
+    windows = forecast_windows(days)
+    ahead = [
+        forecast_ability(days, start, end, draws=1500, tune=1000).assign(start=start)
+        for start, end in windows
+    ]
+    pd.concat(ahead).to_parquet(out / "forecasts.parquet", index=False)
+    following = [
+        next_climb_ability(days, start, end, step=3, draws=750, tune=700).assign(start=start)
+        for start, end in windows[-3:]
+    ]
+    pd.concat(following).to_parquet(out / "next_climb.parquet", index=False)
+    replicated = replicate_by_grade(days, draws=750, tune=1000)
+    replicated.to_parquet(out / "replicated.parquet", index=False)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--recovery", action="store_true", help="fit simulated climbers instead")
     parser.add_argument("--factors", action="store_true", help="fit and check the send factors")
+    parser.add_argument("--evaluate", action="store_true", help="predict held-out climbs")
     args = parser.parse_args()
     days = pd.read_parquet(PROCESSED / "climb_days.parquet")
     if args.recovery:
         table = fit_simulated(range(1, 3), PROCESSED, draws=3000, tune=1500, progressbar=False)
         table.to_parquet(PROCESSED / "recovery.parquet", index=False)
+    elif args.evaluate:
+        evaluate(days, PROCESSED)
     elif args.factors:
         quiet = {"progressbar": False}
         table = recover_factors(PROCESSED, range(1, 5), draws=2000, tune=1500, **quiet)
