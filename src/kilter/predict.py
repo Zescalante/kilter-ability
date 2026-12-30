@@ -52,21 +52,11 @@ def as_known_at(days: pd.DataFrame, start: pd.Timestamp) -> pd.DataFrame:
     )
 
 
-def _fit_and_predict(
-    rows: pd.DataFrame, start: pd.Timestamp, draws: int = 1000, tune: int = 1000, **kwargs
-) -> tuple:
-    """Fit to the climbs before start. Returns the logits of the rest, and the sampler checks.
+def _settled_fit(model, draws: int = 1000, tune: int = 1000, **kwargs) -> tuple:
+    """Fit a model. Returns the logits as rows by draws, and the sampler checks.
 
     A fit whose chains disagree is redone with three times the draws and twice the tuning.
     """
-    later = (rows["date"] >= start).to_numpy()
-    model = ability_model(
-        ability_data(rows),
-        factors=SEND_FACTORS,
-        good_days=True,
-        held_out=later,
-        save_logit=later,
-    )
     for longer in (False, True):
         length = (
             {"draws": draws * 3, "tune": tune * 2} if longer else {"draws": draws, "tune": tune}
@@ -77,6 +67,19 @@ def _fit_and_predict(
             break
     logit = fit["posterior"]["logit"].stack(draw_id=("chain", "draw")).transpose(..., "draw_id")
     return logit.to_numpy(), checks
+
+
+def _fit_and_predict(rows: pd.DataFrame, start: pd.Timestamp, **kwargs) -> tuple:
+    """Fit to the climbs before start. Returns the logits of the rest, and the sampler checks."""
+    later = (rows["date"] >= start).to_numpy()
+    model = ability_model(
+        ability_data(rows),
+        factors=SEND_FACTORS,
+        good_days=True,
+        held_out=later,
+        save_logit=later,
+    )
+    return _settled_fit(model, **kwargs)
 
 
 def _model_climbs(days: pd.DataFrame, end: pd.Timestamp) -> pd.DataFrame:
@@ -201,9 +204,8 @@ def replicate_by_grade(
     model = ability_model(
         ability_data(rows), factors=SEND_FACTORS, good_days=True, save_logit=everything
     )
-    fit = fit_ability(model, progressbar=False, **kwargs)
-    logit = fit["posterior"]["logit"].stack(draw_id=("chain", "draw")).transpose(..., "draw_id")
-    per_try = expit(logit.to_numpy())
+    logit, checks = _settled_fit(model, **kwargs)
+    per_try = expit(logit)
     rng = np.random.default_rng(seed)
     # One random number per climb-day and draw, so a flash is always also a send.
     luck = rng.random(per_try.shape)
@@ -226,4 +228,4 @@ def replicate_by_grade(
                 {"grade": grade, "outcome": outcome, "climbs": int(chosen.sum()), "actual": real,
                  "low": low, "median": middle, "high": high}
             )  # fmt: skip
-    return pd.DataFrame(out)
+    return pd.DataFrame(out).assign(**checks)

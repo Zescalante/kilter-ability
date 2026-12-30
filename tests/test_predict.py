@@ -136,6 +136,7 @@ def test_replicated_logs_cover_most_grades(days):
     inside = table["actual"].between(table["low"], table["high"])
     assert inside.mean() > 0.7
     assert plot_replicated(table, "Test").axes
+    assert {"worst_rhat", "smallest_ess", "divergences"} <= set(table)
     assert table.loc[table["outcome"] == "flashed", "high"].max() <= 1
 
 
