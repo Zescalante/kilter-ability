@@ -156,6 +156,7 @@ Model which grades I choose to try, so selection is handled directly. Then chang
 - Tries were recorded in three different ways over the years. The new app's export adds failed tries before a same-day send to that send and drops any after it, which matches the rule used for Aurora.
 - The community grade is probably today's consensus, not the grade when I climbed the problem.
 - Some entries are probably friends' sends.
+- I mostly climb on the 8 x 12 board and sometimes on a larger one, and the log doesn't say which. Climbs too wide for the 8 x 12 mark 15 days in the model period on the larger board, and those days have much higher grades. A trial fit with an effect for those days left the 2026 fall unchanged, at 0.54 of a grade, so board size isn't in the model. Days on the larger board with only climbs that fit both can't be seen.
 - Climbs are identified by name and angle only, so different problems with the same name are treated as one.
 - Aurora's times of day are corrected, not original. Winter times could still be off by about an hour, so time of day is only approximate before March 2026.
 - Session position assumes climbs were logged as they happened. No session of five or more climbs looks entered in one go: the typical gap between entries is at least about two minutes in every one. A few may still have been logged afterwards.

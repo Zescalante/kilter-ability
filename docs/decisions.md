@@ -29,3 +29,4 @@ One line per decision, newest last. "Proposed" means Claude chose a default that
 | 2026-12-27 | Whole sessions can go better or worse than expected | All climbs in a session share the same rest, so treating them as separate would overstate what we know about it | Proposed |
 | 2026-12-27 | With these factors, ability is for an average rest and session position | Fixing it at one level made simulated ability curves too low, because errors in that level moved the whole curve | Proposed |
 | 2026-12-27 | Compare the factors on hidden sessions from before the holdout | The last three months stay unused until the evaluation | Proposed |
+| 2026-12-30 | Leave board size out of the model and name it as a limit | The larger board explains bursts of high grades, but allowing for it doesn't change the 2026 fall, and its own effect is unclear | Proposed |
