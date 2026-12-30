@@ -3,7 +3,7 @@
 uv run python -m kilter.fit             # my log, under each set of assumptions (about 20 minutes)
 uv run python -m kilter.fit --recovery  # simulated climbers with known ability (about 50 minutes)
 uv run python -m kilter.fit --factors   # rest and session position, all checks (about 2 hours)
-uv run python -m kilter.fit --evaluate  # forecasts to compare with the baselines (about 1.5 hours)
+uv run python -m kilter.fit --evaluate  # forecasts to compare with the baselines (about 2 hours)
 """
 
 import argparse
@@ -162,7 +162,7 @@ def forecast_windows(days: pd.DataFrame, first: str = "2023-09-16") -> list[tupl
 
 
 def evaluate(days: pd.DataFrame, out: Path) -> None:
-    """Predict every window three months ahead, and the last three climb by climb."""
+    """Predict every window three months ahead, and the last two climb by climb."""
     windows = forecast_windows(days)
     ahead = [
         forecast_ability(days, start, end, draws=1500, tune=1000).assign(start=start)
@@ -171,7 +171,7 @@ def evaluate(days: pd.DataFrame, out: Path) -> None:
     pd.concat(ahead).to_parquet(out / "forecasts.parquet", index=False)
     following = [
         next_climb_ability(days, start, end, step=3, draws=750, tune=700).assign(start=start)
-        for start, end in windows[-3:]
+        for start, end in windows[-2:]
     ]
     pd.concat(following).to_parquet(out / "next_climb.parquet", index=False)
     replicated = replicate_by_grade(days, draws=750, tune=1000)

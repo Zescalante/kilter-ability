@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 from scipy.special import expit, softmax
 
-from kilter.evaluate import model_rows
+from kilter.evaluate import log_losses, loss_difference, model_rows, outcome_rows
 from kilter.models.ability import (
     SEND_FACTORS,
     ability_data,
@@ -19,8 +19,10 @@ from kilter.models.ability import (
     fit_ability,
     sampling_problems,
 )
+from kilter.models.elo import forecast
 
 CLIMB = ["date", "key", "angle"]  # identifies a climb-day
+LOOSEST_RHAT = 1.03  # a fit above this is redone once with a longer run
 
 
 def go_again_rate(rows: pd.DataFrame) -> float:
@@ -50,8 +52,13 @@ def as_known_at(days: pd.DataFrame, start: pd.Timestamp) -> pd.DataFrame:
     )
 
 
-def _fit_and_predict(rows: pd.DataFrame, start: pd.Timestamp, **kwargs) -> tuple:
-    """Fit to the climbs before start. Returns the logits of the rest, and the sampler checks."""
+def _fit_and_predict(
+    rows: pd.DataFrame, start: pd.Timestamp, draws: int = 1000, tune: int = 1000, **kwargs
+) -> tuple:
+    """Fit to the climbs before start. Returns the logits of the rest, and the sampler checks.
+
+    A fit whose chains disagree is redone with three times the draws and twice the tuning.
+    """
     later = (rows["date"] >= start).to_numpy()
     model = ability_model(
         ability_data(rows),
@@ -60,9 +67,15 @@ def _fit_and_predict(rows: pd.DataFrame, start: pd.Timestamp, **kwargs) -> tuple
         held_out=later,
         save_logit=later,
     )
-    fit = fit_ability(model, progressbar=False, **kwargs)
+    for longer in (False, True):
+        length = (
+            {"draws": draws * 3, "tune": tune * 2} if longer else {"draws": draws, "tune": tune}
+        )
+        fit = fit_ability(model, progressbar=False, **length, **kwargs)
+        checks = sampling_problems(fit, skip=("logit", "held_out_score", "climb_error"))
+        if checks["worst_rhat"] <= LOOSEST_RHAT:
+            break
     logit = fit["posterior"]["logit"].stack(draw_id=("chain", "draw")).transpose(..., "draw_id")
-    checks = sampling_problems(fit, skip=("logit", "held_out_score", "climb_error"))
     return logit.to_numpy(), checks
 
 
@@ -144,6 +157,36 @@ def add_chances(
     if column[outcome].isna().any():
         raise ValueError(f"{name} has no prediction for some climbs")
     return chances | {name: column[outcome].to_numpy()}
+
+
+def side_by_side(
+    days: pd.DataFrame, predictions: pd.DataFrame, outcome: str, name: str
+) -> pd.DataFrame:
+    """One row per predicted climb: what happened, and every model's chance for it.
+
+    Each window's baselines are tuned only on the climbs before it, like the model.
+    """
+    rows = outcome_rows(model_rows(days), outcome)
+    tables = []
+    for start, model in predictions.groupby("start"):
+        end = model["date"].max() + pd.Timedelta(days=1)
+        baseline = forecast(rows, outcome, start, end)
+        chances = add_chances(baseline.test, baseline.chances, name, model, outcome)
+        table = pd.DataFrame(chances).assign(actual=baseline.outcome, start=start)
+        tables.append(table.assign(session=baseline.test["date"].to_numpy()))
+    return pd.concat(tables, ignore_index=True)
+
+
+def gaps_to(table: pd.DataFrame, reference: str, models: list[str]) -> pd.DataFrame:
+    """Log loss of each model minus the reference's. Below zero predicts better."""
+    args = (table[reference], table["session"])
+    return pd.DataFrame(
+        {
+            name: {"log_loss": log_losses(table["actual"], table[name]).mean()}
+            | loss_difference(table["actual"], table[name], *args)
+            for name in models
+        }
+    ).T.rename_axis("model")
 
 
 def replicate_by_grade(

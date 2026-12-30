@@ -3,25 +3,36 @@
 import numpy as np
 import pandas as pd
 import pytest
+import xarray as xr
 from scipy.special import expit
 
+from kilter import predict
 from kilter.evaluate import OUTCOMES, model_rows, outcome_rows
 from kilter.fit import forecast_windows
 from kilter.models.elo import forecast
+from kilter.plots import plot_gaps, plot_replicated
 from kilter.predict import (
     CLIMB,
     add_chances,
     as_known_at,
     forecast_ability,
+    gaps_to,
     go_again_rate,
     next_climb_ability,
     replicate_by_grade,
     send_chance,
+    side_by_side,
     update_through,
 )
 from kilter.simulate import simulate_climber
 
+# Short runs would always count as unsettled, so the tests that fit accept any R-hat.
 QUICK = {"draws": 60, "tune": 150, "chains": 2}
+
+
+@pytest.fixture(autouse=True)
+def no_reruns(monkeypatch):
+    monkeypatch.setattr(predict, "LOOSEST_RHAT", np.inf)
 
 
 @pytest.fixture(scope="module")
@@ -87,6 +98,11 @@ def test_forecast_and_next_climb_line_up_with_the_baselines(days):
     ahead = models["ahead"]
     assert (ahead["sent"] > ahead["flashed"]).all()
     assert not ahead.duplicated(CLIMB).any()
+    table = side_by_side(days, ahead.assign(start=start), "flashed", "Model")
+    assert table["Model"].tolist() == chances["ahead"].tolist()
+    gaps = gaps_to(table, "grade only", ["Model", "grade only"])
+    assert gaps.loc["grade only", "difference"] == 0
+    assert plot_gaps({"Flashes": {"Test": gaps}}, "Test", "Test").axes
     with pytest.raises(ValueError):
         add_chances(baseline.test, {}, "short", ahead.iloc[1:], "flashed")
 
@@ -100,10 +116,26 @@ def test_a_forecast_ignores_what_happens_after_its_start(days):
     np.testing.assert_allclose(one["sent"], other["sent"])
 
 
+def test_a_fit_that_did_not_settle_is_redone_with_a_longer_run(days, monkeypatch):
+    lengths, checks = [], iter([1.5, 1.01])
+
+    def fit(model, draws, tune, **kwargs):
+        lengths.append((draws, tune))
+        logit = np.zeros((1, 2, 5))
+        return {"posterior": xr.Dataset({"logit": (("chain", "draw", "row"), logit)})}
+
+    monkeypatch.setattr(predict, "LOOSEST_RHAT", 1.03)
+    monkeypatch.setattr(predict, "fit_ability", fit)
+    monkeypatch.setattr(predict, "sampling_problems", lambda *a, **k: {"worst_rhat": next(checks)})
+    predict._fit_and_predict(days, days["date"].quantile(0.8), draws=10, tune=20)
+    assert lengths == [(10, 20), (30, 40)]
+
+
 def test_replicated_logs_cover_most_grades(days):
     table = replicate_by_grade(days, **QUICK)
     inside = table["actual"].between(table["low"], table["high"])
     assert inside.mean() > 0.7
+    assert plot_replicated(table, "Test").axes
     assert table.loc[table["outcome"] == "flashed", "high"].max() <= 1
 
 
