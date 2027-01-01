@@ -33,3 +33,4 @@ One line per decision, newest last. "Proposed" means Claude chose a default that
 | 2026-12-30 | Predict a send that day from the chance per try and how often I go again after a failed try | The ability model works per try, but the baselines predict whole days. The rate comes from the climbs before each window | Proposed |
 | 2026-12-30 | For the next climb, refit every three days and reweight the draws after each climb | Refitting after every climb would take days. Too few draws would count if the refits were further apart | Proposed |
 | 2027-01-01 | The holdout ends on December 15, 2026, and later climbs are never scored | Its results are already known, so adding climbs to it would no longer be a fair test. Later climbs only extend the history | Proposed |
+| 2027-01-01 | The history runs to the end of 2026 | Zach wants the write-up to end with the year. The last logged climb is from December 30 | Decided |

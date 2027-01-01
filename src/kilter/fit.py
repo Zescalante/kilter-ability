@@ -3,6 +3,7 @@
 uv run python -m kilter.fit             # my log, under each set of assumptions (about 20 minutes)
 uv run python -m kilter.fit --recovery  # simulated climbers with known ability (about 50 minutes)
 uv run python -m kilter.fit --factors   # rest and session position, all checks (about 2 hours)
+uv run python -m kilter.fit --new-climbs  # every fit that uses the whole log (about an hour)
 uv run python -m kilter.fit --evaluate  # forecasts to compare with the baselines (about 2 hours)
 """
 
@@ -130,7 +131,7 @@ def cross_validate_factors(
 ) -> pd.DataFrame:
     """Score climbs in sessions the model hasn't seen, with and without each factor.
 
-    Whole sessions are left out at random. The final three months stay out of it, because they
+    Whole sessions are left out at random. The holdout and later climbs stay out of it, because they
     are kept for the evaluation. Returns one row per climb-day and one column per model.
     """
     days = days[days["date"] < HOLDOUT_START]
@@ -174,14 +175,30 @@ def evaluate(days: pd.DataFrame, out: Path) -> None:
         for start, end in windows[-2:]
     ]
     pd.concat(following).to_parquet(out / "next_climb.parquet", index=False)
-    replicated = replicate_by_grade(days, draws=750, tune=1000)
-    replicated.to_parquet(out / "replicated.parquet", index=False)
+    replicate(days, out)
+
+
+def replicate(days: pd.DataFrame, out: Path) -> None:
+    """Save the simulated logs for the whole log."""
+    table = replicate_by_grade(days, draws=750, tune=1000)
+    table.to_parquet(out / "replicated.parquet", index=False)
+
+
+def fit_whole_log_ability(days: pd.DataFrame, out: Path) -> None:
+    table = fit_log(days, out, draws=4000, tune=2000, progressbar=False)
+    table.to_parquet(out / "ability_checks.parquet", index=False)
+
+
+def fit_whole_log_factors(days: pd.DataFrame, out: Path) -> None:
+    table = fit_factors(days, out, draws=5000, tune=2000, progressbar=False)
+    table.to_parquet(out / "factor_checks.parquet", index=False)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--recovery", action="store_true", help="fit simulated climbers instead")
     parser.add_argument("--factors", action="store_true", help="fit and check the send factors")
+    parser.add_argument("--new-climbs", action="store_true", help="refit after adding climbs")
     parser.add_argument("--evaluate", action="store_true", help="predict held-out climbs")
     args = parser.parse_args()
     days = pd.read_parquet(PROCESSED / "climb_days.parquet")
@@ -190,17 +207,20 @@ def main() -> None:
         table.to_parquet(PROCESSED / "recovery.parquet", index=False)
     elif args.evaluate:
         evaluate(days, PROCESSED)
+    elif args.new_climbs:
+        # Everything else uses simulated climbers, or climbs from before the end of the holdout.
+        fit_whole_log_ability(days, PROCESSED)
+        fit_whole_log_factors(days, PROCESSED)
+        replicate(days, PROCESSED)
     elif args.factors:
         quiet = {"progressbar": False}
         table = recover_factors(PROCESSED, range(1, 5), draws=2000, tune=1500, **quiet)
         table.to_parquet(PROCESSED / "factor_recovery.parquet", index=False)
-        table = fit_factors(days, PROCESSED, draws=5000, tune=2000, **quiet)
-        table.to_parquet(PROCESSED / "factor_checks.parquet", index=False)
+        fit_whole_log_factors(days, PROCESSED)
         table = cross_validate_factors(days, draws=750, tune=1000, **quiet)
         table.to_parquet(PROCESSED / "factor_scores.parquet", index=False)
     else:
-        table = fit_log(days, PROCESSED, draws=4000, tune=2000, progressbar=False)
-        table.to_parquet(PROCESSED / "ability_checks.parquet", index=False)
+        fit_whole_log_ability(days, PROCESSED)
 
 
 if __name__ == "__main__":

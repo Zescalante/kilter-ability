@@ -169,7 +169,7 @@ def plot_elo_ratings(weekly: dict[str, pd.Series], holdout_start: pd.Timestamp) 
 
 def plot_calibration(
     tables: dict[str, dict[str, pd.DataFrame]],
-    headline: str = "Without updates, Elo was too pessimistic about the last three months",
+    headline: str = "Without updates, Elo was too pessimistic about the holdout",
 ) -> Figure:
     """One panel per outcome; each holds calibration tables keyed by model name."""
     colors = [BLUE, ORANGE, "#00b894"]
@@ -193,7 +193,7 @@ def plot_calibration(
         _headline(
             fig,
             headline,
-            "Last three months, in fifths by predicted chance. The dashed line is perfect.",
+            "September 16 to December 15, 2026, in fifths by predicted chance. The dashed line is perfect.",
         )
         fig.tight_layout(rect=(0, 0, 1, 0.87), w_pad=3)
     plt.close(fig)  # so a notebook shows it once, where it is asked for
