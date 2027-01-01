@@ -141,7 +141,8 @@ def test_replicated_logs_cover_most_grades(days):
 
 
 def test_windows_are_three_months_and_skip_empty_ones():
-    dates = pd.to_datetime(["2023-10-01", "2026-06-20", "2026-10-01", "2026-12-15"])
+    dates = pd.to_datetime(["2023-10-01", "2026-06-20", "2026-10-01", "2026-12-28"])
     windows = forecast_windows(pd.DataFrame({"date": dates}))
     assert [w[0].strftime("%Y-%m") for w in windows] == ["2023-09", "2026-06", "2026-09"]
+    # Climbs logged after the evaluation was run are not scored.
     assert windows[-1][1] == pd.Timestamp("2026-12-16")

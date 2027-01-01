@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from kilter.evaluate import HOLDOUT_START
+from kilter.evaluate import HOLDOUT_END, HOLDOUT_START
 from kilter.models.ability import (
     REFERENCE_GRADE,
     SEND_FACTORS,
@@ -157,7 +157,7 @@ def forecast_windows(days: pd.DataFrame, first: str = "2023-09-16") -> list[tupl
     """Three-month windows with any climbing, ending with the holdout."""
     starts = pd.date_range(first, HOLDOUT_START, freq=pd.DateOffset(months=3))
     windows = [(start, start + pd.DateOffset(months=3)) for start in starts]
-    windows[-1] = (HOLDOUT_START, days["date"].max() + pd.Timedelta(days=1))
+    windows[-1] = (HOLDOUT_START, HOLDOUT_END)
     return [w for w in windows if days["date"].between(*w, inclusive="left").any()]
 
 
