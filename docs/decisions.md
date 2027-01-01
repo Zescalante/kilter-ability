@@ -30,3 +30,5 @@ One line per decision, newest last. "Proposed" means Claude chose a default that
 | 2026-12-27 | With these factors, ability is for an average rest and session position | Fixing it at one level made simulated ability curves too low, because errors in that level moved the whole curve | Proposed |
 | 2026-12-27 | Compare the factors on hidden sessions from before the holdout | The last three months stay unused until the evaluation | Proposed |
 | 2026-12-30 | Leave board size out of the model and name it as a limit | The larger board explains bursts of high grades, but allowing for it doesn't change the 2026 fall, and its own effect is unclear | Proposed |
+| 2026-12-30 | Predict a send that day from the chance per try and how often I go again after a failed try | The ability model works per try, but the baselines predict whole days. The rate comes from the climbs before each window | Proposed |
+| 2026-12-30 | For the next climb, refit every three days and reweight the draws after each climb | Refitting after every climb would take days. Too few draws would count if the refits were further apart | Proposed |

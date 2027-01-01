@@ -149,6 +149,21 @@ Model which grades I choose to try, so selection is handled directly. Then chang
 - **Do the factors help?** Compare holdout predictions with and without them. A factor that doesn't improve prediction is reported that way.
 - **Posterior predictive checks:** does the model reproduce my flash rate at each grade, and my pyramid?
 
+### Results of the evaluation
+
+See `notebooks/05_evaluation.ipynb`. Gaps are in log loss, with 95% intervals, and below zero is better.
+
+| Test | Period | Sends | Flashes |
+|---|---|---|---|
+| Three months ahead, against grade only | Holdout | 0.001 (-0.020 to 0.020) | 0.006 (-0.012 to 0.024) |
+| | 11 earlier windows | -0.044 (-0.061 to -0.028) | -0.037 (-0.055 to -0.019) |
+| Next climb, against updated Elo | Holdout | -0.019 (-0.041 to 0.000) | -0.003 (-0.023 to 0.018) |
+| | Three months before | -0.021 (-0.047 to 0.005) | -0.021 (-0.046 to 0.004) |
+
+- **Three months ahead:** a tie with grade only on the holdout, so the bar isn't cleared there. It is better on the earlier windows, but ascent counts and grades from today give it a little information from after those windows.
+- **Next climb:** a small edge over updated Elo for sends, and no clear difference for flashes.
+- **Simulated logs** match my sends at each grade. The model expects more flashes than I get from 7c (V9) up, because it gives every try on a climb the same chance.
+
 ## Limits the write-up should name
 
 - I chose which problems to try and log, so the data is concentrated near my level.
@@ -191,6 +206,7 @@ src/kilter/
   models/ability.py PyMC model
   simulate.py       simulated climbers for the recovery test
   fit.py            fit the ability model and save the draws
+  predict.py        forecasts from the ability model, next to the baselines
   evaluate.py       holdout, calibration, predictive checks
   plots.py          figures
 notebooks/          exploration and presentation only

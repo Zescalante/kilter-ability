@@ -167,7 +167,10 @@ def plot_elo_ratings(weekly: dict[str, pd.Series], holdout_start: pd.Timestamp) 
     return fig
 
 
-def plot_calibration(tables: dict[str, dict[str, pd.DataFrame]]) -> Figure:
+def plot_calibration(
+    tables: dict[str, dict[str, pd.DataFrame]],
+    headline: str = "Without updates, Elo was too pessimistic about the last three months",
+) -> Figure:
     """One panel per outcome; each holds calibration tables keyed by model name."""
     colors = [BLUE, ORANGE, "#00b894"]
     with plt.rc_context(STYLE):
@@ -189,7 +192,7 @@ def plot_calibration(tables: dict[str, dict[str, pd.DataFrame]]) -> Figure:
         axes[0][0].legend(frameon=False, loc="upper left")
         _headline(
             fig,
-            "Without updates, Elo was too pessimistic about the last three months",
+            headline,
             "Last three months, in fifths by predicted chance. The dashed line is perfect.",
         )
         fig.tight_layout(rect=(0, 0, 1, 0.87), w_pad=3)
@@ -303,5 +306,57 @@ def plot_effects(tables: dict[str, pd.DataFrame], headline: str) -> Figure:
             "The level at zero is the comparison.",
         )
         fig.tight_layout(rect=(0, 0, 1, 0.86), w_pad=2)
+    plt.close(fig)
+    return fig
+
+
+def plot_gaps(panels: dict[str, dict[str, pd.DataFrame]], headline: str, subtitle: str) -> Figure:
+    """Log loss gaps with intervals. Panels hold one table per group of climbs."""
+    colors = [BLUE, ORANGE]
+    with plt.rc_context(STYLE):
+        fig, axes = plt.subplots(1, len(panels), figsize=(12, 4.2), sharex=True, squeeze=False)
+        for ax, (title, groups) in zip(axes[0], panels.items(), strict=True):
+            for i, (color, (label, table)) in enumerate(zip(colors, groups.items())):
+                y = np.arange(len(table)) + (i - (len(groups) - 1) / 2) * 0.28
+                ax.hlines(y, table["low"], table["high"], color=color, lw=2, alpha=0.45)
+                ax.scatter(
+                    table["difference"], y, s=60, color=color, ec="white", lw=1.5, zorder=3,
+                    label=label,
+                )  # fmt: skip
+                ax.set_yticks(np.arange(len(table)), table.index)
+            ax.set_ylim(len(table) - 0.5, -0.5)
+            ax.axvline(0, color=MUTED, lw=1.5, ls=(0, (6, 4)), zorder=1)
+            ax.grid(True, axis="x")
+            ax.grid(False, axis="y")
+            ax.set_title(title, loc="left", fontsize=11)
+            ax.set_xlabel("Log loss gap (left of the line predicts better)")
+        handles, labels = axes[0, 0].get_legend_handles_labels()
+        fig.legend(
+            handles, labels, frameon=False, loc="upper right", ncols=2, bbox_to_anchor=(1, 0.93)
+        )
+        _headline(fig, headline, subtitle)
+        fig.tight_layout(rect=(0, 0, 1, 0.86), w_pad=3)
+    plt.close(fig)
+    return fig
+
+
+def plot_replicated(table: pd.DataFrame, headline: str) -> Figure:
+    """Sends and flash rate at each grade: the log against logs simulated from the model."""
+    titles = {"sent": "Sends at each grade", "flashed": "Flash rate on first encounters"}
+    with plt.rc_context(STYLE):
+        fig, axes = plt.subplots(1, 2, figsize=(12, 4.6))
+        for ax, (outcome, title) in zip(axes, titles.items(), strict=True):
+            rows = table[table["outcome"] == outcome]
+            x = np.arange(len(rows))
+            ax.vlines(x, rows["low"], rows["high"], color=BLUE, lw=8, alpha=0.3, label="Model")
+            ax.scatter(x, rows["actual"], s=45, color=INK, zorder=3, label="My log")
+            labels = [f"{FONT[g]}\nV{FONT_TO_V[FONT[g]]}" for g in rows["grade"]]
+            ax.set_xticks(x, labels, fontsize=8)
+            ax.set_ylim(0)
+            ax.set_title(title, loc="left", fontsize=11)
+        axes[1].yaxis.set_major_formatter(PercentFormatter(1))
+        axes[1].legend(frameon=False, loc="upper right")
+        _headline(fig, headline, "Bars hold 95% of simulated logs. Dots are what I logged.")
+        fig.tight_layout(rect=(0, 0, 1, 0.86), w_pad=3)
     plt.close(fig)
     return fig
