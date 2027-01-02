@@ -2,7 +2,7 @@
 
 How has my climbing ability changed over six years on the Kilter Board, once you account for which problems I chose to climb?
 
-This project fits a Bayesian model of ability over time to my own logbook (September 2020 to now). It also asks what makes a send more likely, such as wall angle and rest days.
+This project fits a Bayesian model of ability over time to my own logbook (September 2020 to December 2026). It also asks what makes a send more likely, such as wall angle and rest days.
 
 **Status:** the tidy dataset, a first exploration, the Elo baseline, the Bayesian ability model, the send-likelihood factors and the evaluation are done. The write-up is next. The method is in [docs/analysis_plan.md](docs/analysis_plan.md), and the choices behind it are in [docs/decisions.md](docs/decisions.md).
 
@@ -32,4 +32,5 @@ uv run python -m kilter.fit             # my log, about 20 minutes
 uv run python -m kilter.fit --recovery  # simulated climbers, about 50 minutes
 uv run python -m kilter.fit --factors   # rest and session position, about 2 hours
 uv run python -m kilter.fit --evaluate  # forecasts for the comparison, about 2 hours
+uv run python -m kilter.fit --new-climbs  # after a new export: only the fits it changes, about an hour
 ```

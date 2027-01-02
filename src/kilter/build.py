@@ -38,7 +38,7 @@ def summarize(days: pd.DataFrame) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--aurora", type=Path, default=Path("data/raw/export-ZachE.json"))
-    parser.add_argument("--boardlib", type=Path, default=Path("data/raw/kilter_new.csv"))
+    parser.add_argument("--boardlib", type=Path, default=Path("data/raw/kilter_2026.csv"))
     parser.add_argument("--stats", type=Path, default=Path("data/raw/kilter.db"))
     parser.add_argument("--out", type=Path, default=Path("data/processed/climb_days.parquet"))
     args = parser.parse_args()

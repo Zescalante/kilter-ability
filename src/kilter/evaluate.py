@@ -3,8 +3,10 @@
 import numpy as np
 import pandas as pd
 
-# The last three months of the log. No model is tuned on them.
+# The three months kept for the evaluation, up to the last log when it was run. No model is tuned
+# on them. Later climbs are never scored, so adding them can't change a result already seen.
 HOLDOUT_START = pd.Timestamp("2026-09-16")
+HOLDOUT_END = pd.Timestamp("2026-12-16")  # the first day after it
 
 OUTCOMES = ("sent", "flashed")
 
